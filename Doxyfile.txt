@@ -1,0 +1,50 @@
+#---------------------------------------------------------------------------
+# Project Information
+#---------------------------------------------------------------------------
+PROJECT_NAME           = "Integrator"
+PROJECT_NUMBER         = "1.0.0"
+PROJECT_BRIEF          = "API and architecture documentation"
+OUTPUT_DIRECTORY       = ./docs
+OUTPUT_LANGUAGE        = English
+
+#---------------------------------------------------------------------------
+# Input & File Scanning
+#---------------------------------------------------------------------------
+INPUT                  = ./src ./include README.md
+USE_MDFILE_AS_MAINPAGE = README.md
+RECURSIVE              = YES
+EXCLUDE                = ./build ./bin ./obj ./.git
+FILE_PATTERNS          = *.c *.cpp *.h *.hpp *.md
+
+#---------------------------------------------------------------------------
+# Extraction & Parsing Rules
+#---------------------------------------------------------------------------
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+BUILTIN_STL_SUPPORT    = YES
+JAVADOC_AUTOBRIEF      = YES
+QT_AUTOBRIEF           = YES
+
+#---------------------------------------------------------------------------
+# Source Browsing & Output Formats
+#---------------------------------------------------------------------------
+SOURCE_BROWSER         = YES
+INLINE_SOURCES         = NO
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_TREEVIEW      = YES
+GENERATE_LATEX         = NO
+
+#---------------------------------------------------------------------------
+# Diagrams & Graphviz (Requires Graphviz installed)
+#---------------------------------------------------------------------------
+HAVE_DOT               = YES
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = YES
+CALL_GRAPH             = YES
+CALLER_GRAPH           = YES
+GRAPHICAL_HIERARCHY    = YES
+DIRECTORY_GRAPH        = YES
+DOT_IMAGE_FORMAT       = svg
+INTERACTIVE_SVG        = YES

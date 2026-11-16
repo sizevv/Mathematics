@@ -1,0 +1,128 @@
+#pragma once
+
+#include <functional>
+#include <limits>
+
+#include "Eigen/Dense"
+
+/// @brief Numerically computes Jacob's matrix from given function
+/// @tparam TF Function type
+/// @tparam Vec Vector type (Eigen only)
+/// @param F Function
+/// @param X Vector to calculate Jacob's matrix at
+/// @param h Vector consisting of step sizes of corresponding component
+/// @return Jacob's matrix
+template <typename TF, typename Vec>
+Eigen::Matrix<typename Vec::RealScalar, Vec::RowsAtCompileTime,
+              Vec::RowsAtCompileTime>
+jacobs(TF&& F, const Vec& X, const Vec& h) {
+  using Real = typename Vec::RealScalar;
+  using Mat =
+      Eigen::Matrix<Real, Vec::RowsAtCompileTime, Vec::RowsAtCompileTime>;
+  Mat result(X.size(), X.size());
+  for (Eigen::Index i = 0; i < X.size(); ++i) {
+    if (h[i] == Real(0))
+      return Mat::Constant(X.size(), X.size(),
+                           std::numeric_limits<Real>::quiet_NaN());
+  }
+  Vec Fx = F(X);
+  for (Eigen::Index i = 0; i < X.size(); ++i) {
+    Vec X_plus = X;
+    X_plus[i] += h[i];
+    Vec Fx_plus = F(X_plus);
+    for (Eigen::Index j = 0; j < X.size(); ++j) {
+      result(j, i) = (Fx_plus[j] - Fx[j]) / h[i];
+    }
+  }
+  return result;
+}
+
+/// @brief Information about solution
+/// @tparam Vec Vector type
+template <typename Vec>
+struct SolverResult {
+  using Real = typename Vec::RealScalar;
+  Vec X;
+  bool converged = false;
+  std::size_t iterations = 0;
+  Real residual = std::numeric_limits<Real>::infinity();
+  SolverResult() = default;
+  explicit SolverResult(const Vec& x) : X(x) {}
+};
+
+template <typename Vec>
+struct SolverOptions {
+  using Real = typename Vec::RealScalar;
+  Real atol = Real(1e-12);    ///< Absolute tolerance
+  Real rtol = Real(1e-4);     ///< Tolerance relative to initial discrepancy
+  std::size_t max_iter = 50;  ///< Maximum iteration count
+  std::function<Real(const Vec&)> norm = [](const Vec& v) {
+    return v.norm();
+  };  ///< Norm function
+};
+
+/// @brief Solves equation using Newtons' method
+/// @tparam TF Residue function type
+/// @tparam TJ Analytical Jacob's matrix type
+/// @tparam Vec Vector type (Eigen only)
+/// @param F Residue function
+/// @param J Analytical Jacob's matrix
+/// @param X0 Initial guess vector
+/// @param opt Solver options
+/// @return Result
+template <typename TF, typename TJ, typename Vec>
+SolverResult<Vec> newton_solve(TF&& F, TJ&& J, const Vec& X0,
+                               const SolverOptions<Vec>& opt) {
+  using Real = typename Vec::RealScalar;
+  using Mat =
+      Eigen::Matrix<Real, Vec::RowsAtCompileTime, Vec::RowsAtCompileTime>;
+  Vec X = X0;
+  Vec Fx = F(X);
+  Real Fx_norm = opt.norm(Fx);
+  Real F0_norm = Fx_norm;
+  SolverResult<Vec> result(X);
+
+  for (size_t iter = 0; iter < opt.max_iter; ++iter) {
+    if (Fx_norm <= opt.atol + opt.rtol * F0_norm) {
+      result.X = X;
+      result.converged = true;
+      result.iterations = iter;
+      result.residual = Fx_norm;
+      return result;
+    }
+    Mat Jacob = J(X);
+    Eigen::FullPivLU<Mat> lu(Jacob);
+    if (!lu.isInvertible()) {
+      result.residual = Fx_norm;
+      result.X = X;
+      result.iterations = iter;
+      return result;
+    };
+    Vec dX = lu.solve(-Fx);
+    if (!dX.allFinite()) {
+      result.residual = Fx_norm;
+      result.X = X;
+      result.iterations = iter;
+      return result;
+    }
+    X += dX;
+    Fx = F(X);
+    Fx_norm = opt.norm(Fx);
+  }
+  result.residual = Fx_norm;
+  result.X = X;
+  result.iterations = opt.max_iter;
+  return result;
+}
+
+/// @brief Overload for numerical Jacob's matrix approach
+template <typename TF, typename Vec>
+SolverResult<Vec> newton_solve(TF&& F, const Vec& X0,
+                               const SolverOptions<Vec>& opt,
+                               const Vec& h_dif) {
+  using Real = typename Vec::RealScalar;
+  using Mat =
+      Eigen::Matrix<Real, Vec::RowsAtCompileTime, Vec::RowsAtCompileTime>;
+  auto J_func = [&F, &h_dif](const Vec& X) { return jacobs(F, X, h_dif); };
+  return newton_solve(F, J_func, X0, opt);
+}
