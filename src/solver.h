@@ -5,6 +5,8 @@
 
 #include "Eigen/Dense"
 
+namespace siz {
+
 /// @brief Numerically computes Jacob's matrix from given function
 /// @tparam TF Function type
 /// @tparam Vec Vector type (Eigen only)
@@ -126,3 +128,5 @@ SolverResult<Vec> newton_solve(TF&& F, const Vec& X0,
   auto J_func = [&F, &h_dif](const Vec& X) { return jacobs(F, X, h_dif); };
   return newton_solve(F, J_func, X0, opt);
 }
+
+} // namespace siz

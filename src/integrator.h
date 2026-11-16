@@ -1,41 +1,113 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <initializer_list>
 #include <stack>
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include <cmath>
 
 namespace siz {
 
-/// Condition for integration stop: STEP = step is small enough, STATE = residue is small enough
+/// Condition for integration stop: STEP = step is small enough, STATE = residue
+/// is small enough
 enum class PRECISION_MODE { STEP, STATE };
 
 /** Flags determining action at the end of loop
- 
+
  * Accept = move on
  * Reject = jumped over, reject x_new and decrease step
  * StopSuccess = target reached, finish
- * StopFailure = failure, finish */ 
-enum class StepAction {
-  Accept,    
-  Reject,       
-  StopSuccess,  
-  StopFailure  
+ * StopFailure = failure, finish */
+enum class StepAction { Accept, Reject, StopSuccess, StopFailure };
+
+/** @brief Event class
+ *  @tparam Vec Vector type
+ *  @details Contains x (e.g. time when event shouldbe triggered) and
+ * event function onEvent*/
+template <typename Vec>
+class EventX {
+  using Real = typename Vec::RealScalar;
+
+ private:
+  Real m_x;
+  std::function<void(Real, const Vec&)> m_onEvent;
+
+ public:
+  EventX(Real x, std::function<void(Real, const Vec&)> onEvent)
+      : m_x(x), m_onEvent(std::move(onEvent)) {}
+
+  Real x() const { return m_x; }
+  void trigger(Real x, const Vec& y) const { m_onEvent(x, y); }
 };
+
+/// @brief Creates event stack
+/// @tparam Vec Vector type
+/// @param onEvent Function that is triggered upon each event
+/// @param Event points
+/// @return Stack of events
+template <typename Vec>
+static std::stack<EventX<Vec>> create_event_stack(
+    const std::function<void(typename Vec::RealScalar, const Vec&)>& onEvent,
+    std::initializer_list<typename Vec::RealScalar> xs) {
+  using Real = typename Vec::RealScalar;
+  std::vector<Real> sorted_x(xs);
+  std::sort(sorted_x.begin(), sorted_x.end(), std::greater<Real>());
+  std::stack<EventX<Vec>> result;
+  for (Real x_val : sorted_x) {
+    result.push(EventX(x_val, onEvent));
+  }
+  return result;
+}
+
+/// @brief Overload for std::vector<Real>
+template <typename Vec>
+static std::stack<EventX<Vec>> create_event_stack(
+    std::function<void(typename Vec::RealScalar, const Vec&)> onEvent,
+    const std::vector<typename Vec::RealScalar>& x_vector) {
+  using Real = typename Vec::RealScalar;
+  std::vector<Real> sorted_x = x_vector;
+  std::sort(sorted_x.begin(), sorted_x.end(), std::greater<Real>());
+
+  std::stack<EventX<Vec>> result;
+  for (Real x_val : sorted_x) {
+    result.push(EventX(x_val, onEvent));
+  }
+  return result;
+}
 
 /// Parameters of fixed step integrator
 template <typename Real>
 struct FixedStepSettings {
-  Real h = Real(1e-3); ///< Integration step
-  Real Precision = Real(1e-10); ///< Precision: either x step size or residue value depending on Precision mode
-  Real h_min = Real(1e-15); ///< Minimal step; if step becomes smaller StopFailure is called
-  PRECISION_MODE PRECISION_MODE = PRECISION_MODE::STEP; ///<Precision mode
+  Real h = Real(1e-3);             ///< Integration step
+  Real x_precision = Real(1e-10);  ///< Precision for x step size
+  Real y_precision = Real(1e-10);  ///< Precision for y discrepancy
+                                   ///< value depending on Precision mode
+  Real h_min = Real(
+      1e-15);  ///< Minimal step; if step becomes smaller StopFailure is called
+  PRECISION_MODE PRECISION_MODE = PRECISION_MODE::STEP;  ///< Precision mode
 };
 
 struct AdaptiveStepSettings;
+
+/// @brief Class for integration limits and events
+/// @tparam Vec Vector type (Eigen only)
+template <typename Vec>
+struct IntegrationPlan {
+  using Real = typename Vec::RealScalar;
+  using EventFunc = std::function<Real(Real, const Vec&)>;
+  using Callback = std::function<void(Real, const Vec&)>;
+
+  Real x0 = Real(0); ///> Initial x
+  Vec y0; ///> Initial state vector
+
+  EventFunc event_func = [](Real, const Vec&) { return Real(0); }; ///> When this function changes sign, integration should be halted
+  Callback callback = [](Real, const Vec&) {}; ///> Function to be called at each step
+
+  std::stack<EventX<Vec>> x_events; ///> Event stack in x-domain
+  bool finish_on_empty = true; ///> When set to true, integration finishes if stack is empty or event_func signalized; otherwise only when event_func signalizes
+};
 
 /// @brief Main integrator class
 /// @tparam Stepper Method of integration
@@ -57,71 +129,30 @@ class Integrator {
   Settings& settings() { return m_settings; }
   const Settings& settings() const { return m_settings; }
 
-  /** @brief Event class
-   *  @details Contains x (e.g. time when event shouldbe triggered) and
-   * event function onEvent*/
-  class EventX {
-   private:
-    Real m_x;
-    std::function<void(Real, const Vector&)> m_onEvent;
-
-   public:
-    EventX(Real x, std::function<void(Real, const Vector&)> onEvent)
-        : m_x(x), m_onEvent(std::move(onEvent)) {}
-
-    Real x() const { return m_x; }
-    void trigger(Real x, const Vector& y) const { m_onEvent(x, y); }
-  };
-
-  /// @brief Creates event stack
-  /// @param onEvent Function that is triggered upon each event
-  /// @param Event points
-  /// @return Stack of events
-  static std::stack<EventX> create_event_stack(
-      const std::function<void(Real, const Vector&)>& onEvent,
-      std::initializer_list<Real> xs) {
-    std::vector<Real> sorted_x(xs);
-    std::sort(sorted_x.begin(), sorted_x.end(), std::greater<Real>());
-    std::stack<EventX> result;
-    for (Real x_val : sorted_x) {
-      result.push(EventX(x_val, onEvent));
-    }
-    return result;
-  }
-
-  /// @brief Overload for std::vector<Real>
-  static std::stack<EventX> create_event_stack(
-      std::function<void(Real, const Vector&)> onEvent,
-      const std::vector<Real>& x_vector) {
-    std::vector<Real> sorted_x = x_vector;
-    std::sort(sorted_x.begin(), sorted_x.end(), std::greater<Real>());
-
-    std::stack<EventX> result;
-    for (Real x_val : sorted_x) {
-      result.push(EventX(x_val, onEvent));
-    }
-    return result;
-  }
-
   /// @brief Main integration logic
   /// @tparam F Type of function that computes derivatives vector
-  /// @tparam EventFunc Type of function signalizing integration stop event
-  /// @tparam Callback Type of function that is triggered at each step
-  /// @param f Function that computes derivatives vector
-  /// @param y0 Initial state vector
-  /// @param x0 Initial x
-  /// @param event_func Function that changes sign when integration should be halted
-  /// @param x_events Stack of events
-  /// @param callback Function to be called at each step
+  /// @param f Function to integrate
+  /// @param ip IntegrationPlan object
   /// @return Final vector
-  template <typename F, typename EventFunc, typename Callback>
-  Vector integrate(F&& f, const Vector& y0, Real x0, EventFunc&& event_func,
-                   std::stack<EventX>& x_events, Callback&& callback) const {
-    Vector y = y0, y_prev = y0;
-    Real x = x0;
-    Real event_base = event_func(x, y);
+  template <typename F>
+  Vector integrate(F&& f, const IntegrationPlan<Vector>& ip) const {
+    std::stack<EventX<Vector>> x_events =
+        ip.x_events;  // copy event stack to avoid modifying integration plan
+    Vector y = ip.y0;
+    Real x = ip.x0;
+    // trigger all events prior to x0, if present
+    while (!x_events.empty() && x_events.top().x() <= x) {
+      x_events.top().trigger(x, y);
+      x_events.pop();
+      if (x_events.empty() && ip.finish_on_empty) {
+        ip.callback(x, y);
+        return y;
+      }
+    }
+    // event function value to compare with
+    Real event_base = ip.event_func(x, y);
 
-    callback(x, y);
+    ip.callback(x, y);
 
     if constexpr (!Stepper::is_adaptive) {
       Real h = m_settings.h;
@@ -129,6 +160,7 @@ class Integrator {
       while (true) {
         bool hitting_time_event = false;
 
+        // check whether event is coming
         if (!x_events.empty() && (x + h >= x_events.top().x())) {
           h = x_events.top().x() - x;
           hitting_time_event = true;
@@ -136,20 +168,25 @@ class Integrator {
 
         Real x_next = x + h;
         Vector y_next = m_stepper.step(std::forward<F>(f), x, y, h);
-        Real event_next = event_func(x_next, y_next);
+        Real event_next =
+            ip.event_func(x_next, y_next);  // evaluate event function
 
-        StepAction action = StepAction::Accept;
-        bool event_triggered = (event_base * event_next <= 0);
+        StepAction action = StepAction::Accept;  // default
+
+        // if event is comming, it's prioritized; otherwise, check for event
+        // from function
+        bool event_triggered =
+            hitting_time_event ? false : (event_base * event_next <= 0);
 
         if (event_triggered) {
           if (m_settings.PRECISION_MODE == PRECISION_MODE::STEP) {
-            if (h < m_settings.Precision) {
+            if (h < m_settings.x_precision) {
               action = StepAction::StopSuccess;
             } else {
               action = StepAction::Reject;
             }
           } else if (m_settings.PRECISION_MODE == PRECISION_MODE::STATE) {
-            if (std::abs(event_next) < m_settings.Precision) {
+            if (std::abs(event_next) < m_settings.y_precision) {
               action = StepAction::StopSuccess;
             } else {
               action = StepAction::Reject;
@@ -164,26 +201,32 @@ class Integrator {
           }
         }
 
+        // action logic
         switch (action) {
           case StepAction::Accept:
-            x = std::move(x_next);
+            x = x_next;
             y = std::move(y_next);
             if (hitting_time_event) {
               x_events.top().trigger(x, y);
               x_events.pop();
+              if (x_events.empty() && ip.finish_on_empty == true) {
+                ip.callback(x, y);
+                return y;
+              }
             }
             h = m_settings.h;
-            callback(x, y);
+            ip.callback(x, y);
             break;
           case StepAction::Reject:
             break;
           case StepAction::StopSuccess:
-            x = std::move(x_next);
+            x = x_next;
             y = std::move(y_next);
-            callback(x, y);
+            ip.callback(x, y);
             return y;
             break;
           case StepAction::StopFailure:
+            ip.callback(x, y);
             return y;
         }
       }
@@ -193,20 +236,9 @@ class Integrator {
     }
   }
 
-  /// @brief overload for integration without event stack
-  template <typename F, typename EventFunc, typename Callback>
-  Vector integrate(F&& f, const Vector& y0, Real x0, EventFunc&& event_func,
-                   Callback&& callback) const {
-    std::stack<EventX> empty;
-    return integrate(std::forward<F>(f), y0, x0,
-                     std::forward<EventFunc>(event_func), empty,
-                     std::forward<Callback>(callback));
-  }
-
  private:
   Stepper m_stepper;
   Settings m_settings;
 };
 
 };  // namespace siz
-

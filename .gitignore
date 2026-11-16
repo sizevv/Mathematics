@@ -69,7 +69,6 @@ Testing/
 
 # raw docs
 docs/
-include/
 
 # Eigen
 Eigen/

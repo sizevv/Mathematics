@@ -3,6 +3,8 @@
 #include <limits>
 #include <cstddef>
 
+namespace siz {
+
 template <typename Real>
 struct SolverResult1d {
   Real X;
@@ -51,3 +53,5 @@ SolverResult1d<Real> newton_solve(TFunc&& F, TDF&& dFdx, Real X,
   result.iterations = opt.max_iter;
   return result;
 }
+
+} // namespace siz
