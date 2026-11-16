@@ -99,14 +99,19 @@ struct IntegrationPlan {
   using EventFunc = std::function<Real(Real, const Vec&)>;
   using Callback = std::function<void(Real, const Vec&)>;
 
-  Real x0 = Real(0); ///> Initial x
-  Vec y0; ///> Initial state vector
+  Real x0 = Real(0);  ///> Initial x
+  Vec y0;             ///> Initial state vector
 
-  EventFunc event_func = [](Real, const Vec&) { return Real(0); }; ///> When this function changes sign, integration should be halted
-  Callback callback = [](Real, const Vec&) {}; ///> Function to be called at each step
+  EventFunc event_func = [](Real, const Vec&) {
+    return Real(0);
+  };  ///> When this function changes sign, integration should be halted
+  Callback callback = [](Real, const Vec&) {
+  };  ///> Function to be called at each step
 
-  std::stack<EventX<Vec>> x_events; ///> Event stack in x-domain
-  bool finish_on_empty = true; ///> When set to true, integration finishes if stack is empty or event_func signalized; otherwise only when event_func signalizes
+  std::stack<EventX<Vec>> x_events;  ///> Event stack in x-domain
+  bool finish_on_empty =
+      true;  ///> When set to true, integration finishes if stack is empty or
+             ///event_func signalized; otherwise only when event_func signalizes
 };
 
 /// @brief Main integrator class

@@ -1,7 +1,7 @@
 #pragma once
 #include <algorithm>
 
-#include "solver.h"
+#include "equations.h"
 
 namespace siz {
   
