@@ -1,7 +1,6 @@
 #include <iostream>
 #include <tuple>
 
-#include "Eigen/Dense"
 #include "ode_solver.h"
 #include "state.hpp"
 #include "steppers.hpp"
