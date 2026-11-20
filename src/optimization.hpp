@@ -1,8 +1,10 @@
 #pragma once
+
 #include <Eigen/Dense>
+#include <cmath>
+#include <cstddef>
 #include <functional>
 #include <limits>
-
 namespace siz {
 
 template <typename Vec>
@@ -32,7 +34,6 @@ struct StepResult {
       fx;  ///< Optimization function evaluated at the next point
   Vec g;   ///< Gradient evaluated at the next point
 };
-
 
 /// @brief Performs line search across given direction
 /// @tparam TF Optimization function type
@@ -69,7 +70,9 @@ StepResult<Vec> line_search(TF&& f, const Vec& x, const Vec& dX,
   return {x_trial, f(x_trial), Vec{}};
 }
 
-template <typename Vec>
+/// @brief Gradient descend
+/// @tparam Vec
+template <typename Vec, bool LineSearch = true>
 struct GradientDescent {
   using Vector = Vec;
   using Real = typename Vector::RealScalar;
@@ -78,12 +81,76 @@ struct GradientDescent {
   StepResult<Vector> step(TF&& f, TGF&& grad_f, const Vector& x,
                           const Vector& g,
                           typename Vector::RealScalar fx) const {
-    StepResult<Vector> result = line_search(f, x, -g, fx, -g.squaredNorm(), Real(1.0));
+    Vector dX = -g;
+    StepResult<Vector> result;
+    if constexpr (LineSearch) {
+      result = line_search(f, x, dX, fx, dX.squaredNorm(), Real(1.0));
+    } else {
+      result.x = x + dX;
+      result.fx = f(result.x);
+    }
     result.g = grad_f(result.x);
     return result;
   }
 
   void update(const Vector&, const Vector&, const Vector&, const Vector&) {}
+};
+
+template <typename Method>
+class Optimizer {
+ public:
+  using Vector = typename Method::Vector;
+  using Real = typename Vector::RealScalar;
+  using Options = OptimizerOptions<Vector>;
+
+ private:
+  Method m_method;
+  Options m_options;
+
+ public:
+  Optimizer() = default;
+  explicit Optimizer(Method method, Options opt = {})
+      : m_method(std::move(method)), m_options(opt) {}
+
+  Method& method() { return m_method; }
+  Options& options() { return m_options; }
+
+  template <typename TF, typename TGF>
+  OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0) {
+    Vector x = x0;
+    Real fx = f(x);
+    Vector g = grad_f(x);
+    Real g_norm = g.norm();
+    Real g0_norm = g_norm;
+
+    OptimizerResult<Vector> result(x);
+
+    for (std::size_t iter = 0; iter < m_options.max_iter; ++iter) {
+      // 1. Проверка сходимости (норма градиента)
+      if (g_norm <= m_options.atol + m_options.rtol * g0_norm) {
+        result.X = x;
+        result.converged = true;
+        result.iterations = iter;
+        result.f_val = fx;
+        return result;
+      }
+
+      // 2. Метод делает шаг (внутри него уже есть Line Search)
+      StepResult<Vector> step_res = m_method.step(f, grad_f, x, g, fx);
+
+      // 3. Обновляем переменные для следующей итерации
+      x = step_res.x;
+      fx = step_res.fx;
+      g = step_res.g;
+      g_norm = g.norm();
+    }
+
+    // Если достигли лимита итераций
+    result.X = x;
+    result.iterations = m_options.max_iter;
+    result.f_val = fx;
+    return result;
+  }
 };
 
 }  // namespace siz
