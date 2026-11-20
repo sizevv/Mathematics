@@ -61,6 +61,8 @@ struct SolverOptions {
   std::function<Real(const Vec&)> norm = [](const Vec& v) {
     return v.norm();
   };  ///< Norm function
+  bool line_search = true;   ///< Line search toggle
+  int max_backstracks = 20;  ///< Max line search backtracks count
 };
 
 /// @brief Solves equation using Newtons' method
@@ -84,7 +86,9 @@ SolverResult<Vec> newton_solve(TF&& F, TJ&& J, const Vec& X0,
   Real F0_norm = Fx_norm;
   SolverResult<Vec> result(X);
 
+  // Newtons' method
   for (size_t iter = 0; iter < opt.max_iter; ++iter) {
+    // Check if converged
     if (Fx_norm <= opt.atol + opt.rtol * F0_norm) {
       result.X = X;
       result.converged = true;
@@ -92,6 +96,8 @@ SolverResult<Vec> newton_solve(TF&& F, TJ&& J, const Vec& X0,
       result.residual = Fx_norm;
       return result;
     }
+    // Compute Jacobs' matrix and perform LU decomposition to solve the
+    // equiation to find the direction
     Mat Jacob = J(X);
     Eigen::FullPivLU<Mat> lu(Jacob);
     if (!lu.isInvertible()) {
@@ -107,10 +113,47 @@ SolverResult<Vec> newton_solve(TF&& F, TJ&& J, const Vec& X0,
       result.iterations = iter;
       return result;
     }
-    X += dX;
-    Fx = F(X);
-    Fx_norm = opt.norm(Fx);
+
+    if (opt.line_search) {
+      // If line search enabled perform the search
+      Real alpha = 1.0;
+      Vec X_trial;
+      Vec Fx_trial;
+      Real Fx_trial_norm;
+      bool step_accepted = false;
+      for (int i = 0; i < max_backtracks; ++i) {
+        X_trial = X + alpha * dX;
+        Fx_trial = F(X_trial);
+        Fx_trial_norm = opt.norm(Fx_trial);
+
+        Real alpha = Real(1.0);
+        Real armijo_bound = (Real(1.0) - Real(1e-4) * alpha) * Fx_norm;
+        if (Fx_trial_norm <= armijo_bound || Fx_trial_norm < opt.atol) {
+          step_accepted = true;
+          break;
+        }
+
+        alpha *= 0.5;
+      }
+      // If line search didnt yield good result, return
+      if (!step_accepted) {
+        result.residual = Fx_norm;
+        result.X = X;
+        result.iterations = iter;
+        return result;
+      }
+      // Save line search result
+      X = X_trial;
+      Fx = Fx_trial;
+      Fx_norm = Fx_trial_norm;
+    } else {
+      // No line search
+      X += dX;
+      Fx = F(X);
+      Fx_norm = opt.norm(Fx);
+    }
   }
+  // Return final result
   result.residual = Fx_norm;
   result.X = X;
   result.iterations = opt.max_iter;
@@ -129,4 +172,4 @@ SolverResult<Vec> newton_solve(TF&& F, const Vec& X0,
   return newton_solve(F, J_func, X0, opt);
 }
 
-} // namespace siz
+}  // namespace siz
