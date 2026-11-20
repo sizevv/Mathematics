@@ -2,33 +2,12 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "CMake: Build",
-            "type": "shell",
-            "command": "cmake",
-            "args": [
-                "--build",
-                "build",
-                "--config",
-                "Debug"
-            ],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            },
-            "problemMatcher": [
-                "$msCompile"
-            ]
-        },
-        {
-            "label": "Build & Run",
+            "label": "Run ode_integrator",
             "type": "shell",
             "command": "${workspaceFolder}\\build\\Debug\\ode_integrator.exe",
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "dependsOn": [
-                "CMake: Build"
-            ],
-            "dependsOrder": "sequence",
             "problemMatcher": [],
             "group": {
                 "kind": "build",
