@@ -61,8 +61,8 @@ struct SolverOptions {
   std::function<Real(const Vec&)> norm = [](const Vec& v) {
     return v.norm();
   };  ///< Norm function
-  bool line_search = true;   ///< Line search toggle
-  int max_backstracks = 20;  ///< Max line search backtracks count
+  bool line_search = true;  ///< Line search toggle
+  int max_backtracks = 20;  ///< Max line search backtracks count
 };
 
 /// @brief Solves equation using Newtons' method
@@ -116,17 +116,16 @@ SolverResult<Vec> newton_solve(TF&& F, TJ&& J, const Vec& X0,
 
     if (opt.line_search) {
       // If line search enabled perform the search
-      Real alpha = 1.0;
+      Real alpha = Real(1.0);
       Vec X_trial;
       Vec Fx_trial;
       Real Fx_trial_norm;
       bool step_accepted = false;
-      for (int i = 0; i < max_backtracks; ++i) {
+      for (int i = 0; i < opt.max_backtracks; ++i) {
         X_trial = X + alpha * dX;
         Fx_trial = F(X_trial);
         Fx_trial_norm = opt.norm(Fx_trial);
 
-        Real alpha = Real(1.0);
         Real armijo_bound = (Real(1.0) - Real(1e-4) * alpha) * Fx_norm;
         if (Fx_trial_norm <= armijo_bound || Fx_trial_norm < opt.atol) {
           step_accepted = true;
