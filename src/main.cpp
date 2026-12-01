@@ -141,7 +141,58 @@ void test_gradient_descent() {
   std::cout << "=====================================================\n\n";
 }
 
+void test_bfgs() {
+  std::cout << "=== Testing BFGS on Rosenbrock Function ===\n\n";
+
+  using Vec = Eigen::Vector2d;
+
+  // Rosenbrock function: f(x, y) = (1 - x)^2 + 100 * (y - x^2)^2
+  auto f = [](const Vec& x) -> double {
+    double term1 = 1.0 - x[0];
+    double term2 = x[1] - x[0] * x[0];
+    return term1 * term1 + 100.0 * term2 * term2;
+  };
+
+  // Gradient of the Rosenbrock function
+  auto grad_f = [](const Vec& x) -> Vec {
+    Vec g;
+    g[0] = -2.0 * (1.0 - x[0]) - 400.0 * x[0] * (x[1] - x[0] * x[0]);
+    g[1] = 200.0 * (x[1] - x[0] * x[0]);
+    return g;
+  };
+
+  // 1. Create BFGS Optimizer
+  siz::Optimizer<siz::BFGS<Vec>> opt;
+
+  // BFGS is much faster than Gradient Descent, so we need fewer iterations
+  opt.options().max_iter = 100;
+  opt.options().atol = 1e-6;
+
+  // 2. Standard starting point for Rosenbrock
+  Vec x0;
+  x0 << -1.2, 1.0;
+
+  std::cout << "Initial point: x = " << x0[0] << ", y = " << x0[1] << "\n";
+  std::cout << "Initial f(x) : " << f(x0) << "\n\n";
+
+  // 3. Run optimization
+  // (Assuming you haven't uncommented the callback yet, so just 3 arguments)
+  auto result = opt.minimize(f, grad_f, x0);
+
+  // 4. Print results
+  std::cout << std::fixed << std::setprecision(6);
+  std::cout << "Converged? : " << (result.converged ? "YES" : "NO") << "\n";
+  std::cout << "Iterations : " << result.iterations << "\n";
+  std::cout << "Final point: x = " << result.X[0] << ", y = " << result.X[1]
+            << "\n";
+  std::cout << "Final f(x) : " << result.f_val << "\n";
+
+  double dist_to_min = (result.X - Vec::Ones()).norm();
+  std::cout << "Distance to true minimum (1,1): " << dist_to_min << "\n";
+  std::cout << "=====================================================\n\n";
+}
+
 int main() {
-  test_gradient_descent();
+  test_bfgs();
   return 0;
 }

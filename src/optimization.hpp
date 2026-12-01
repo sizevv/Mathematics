@@ -98,7 +98,7 @@ StepResult<Vec> wolfe_line_search(TF&& f, TGF&& grad_f, const Vec& x,
   for (int i = 0; i < max_iter; ++i) {
     Vec x_trial = x + alpha * dX;
     Real fx_trial = f(x_trial);
-    Real g_trial = grad_f(x_trial);
+    Vec g_trial = grad_f(x_trial);
 
     Real armijo = fx + c1 * alpha * g_dot_dx;
     if (fx_trial >= armijo) {
@@ -116,7 +116,7 @@ StepResult<Vec> wolfe_line_search(TF&& f, TGF&& grad_f, const Vec& x,
   }
 
   Vec x_trial = x + alpha * dX;
-  return {x_trial, f(x_trial), grad_f(x)};
+  return {x_trial, f(x_trial), grad_f(x_trial)};
 }
 
 /// @brief Gradient descend
@@ -159,8 +159,7 @@ struct BFGS {
 
   template <typename TF, typename TGF>
   StepResult<Vector> step(TF&& f, TGF&& grad_f, const Vector& x,
-                          const Vector& g,
-                          typename Vector::RealScalar fx) const {
+                          const Vector& g, typename Vector::RealScalar fx) {
     Vector dX = -H * g;
 
     if (g.dot(dX) >= 0) {
@@ -168,18 +167,24 @@ struct BFGS {
     }
 
     StepResult<Vector> result;
-    result = wolfe_line_search(f, x, dX, fx, dX.squaredNorm(), Real(1.0));
+    result = wolfe_line_search(f, grad_f, x, dX, fx, g.dot(dX), Real(1.0));
 
-    Vec sk = result.x - x;
-    Vec yk = result.g - g;
-    Mat I = Mat::Identity();
-    Vec skT = sk.adjoint();
-    Vec ykT = yk.adjoint();
-    Real pk = 1 / (skT * yk);
+    Vector sk = result.x - x;
+    Vector yk = result.g - g;
+    Real sy = sk.dot(yk);
 
-    H = (Mat::Identity() - pk * sk * ykT) * H *
-            (Mat::Identity() - pk * yk * skT) +
-        pk * sk * skT;
+    if (sy > Real(1.0)) {
+      Real pk = Real(1.0) / sy;
+      Vector Hy = H * yk;     // O(N^2)
+      Real yHy = yk.dot(Hy);  // O(N)
+
+      // Операция -= и += с noalias() работает прямо в памяти, без создания
+      // временных матриц
+      H.noalias() -= pk * (sk * Hy.transpose() + Hy * sk.transpose());
+      H.noalias() += pk * (Real(1.0) + pk * yHy) * (sk * sk.transpose());
+    } else {
+      H = Mat::Identity();
+    }
     return result;
   }
 
