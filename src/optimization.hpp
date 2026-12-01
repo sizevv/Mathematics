@@ -35,7 +35,7 @@ struct StepResult {
   Vec g;   ///< Gradient evaluated at the next point
 };
 
-/// @brief Performs line search across given direction
+/// @brief Performs line search with Armijo condiotion across given direction
 /// @tparam TF Optimization function type
 /// @tparam Vec Vector type
 /// @param f Optimization function
@@ -45,7 +45,8 @@ struct StepResult {
 /// @param g_dot_dx Dot product g*dX
 /// @param alpha_init Initial value of alpha (typically 1.0)
 /// @param max_iter Maximal backtracks count
-/// @return StepResult structure
+/// @return StepResult structure with **only** next x and f(x) computed (no
+/// gradient at x)
 template <typename TF, typename Vec>
 StepResult<Vec> line_search(TF&& f, const Vec& x, const Vec& dX,
                             typename Vec::RealScalar fx,
@@ -68,6 +69,54 @@ StepResult<Vec> line_search(TF&& f, const Vec& x, const Vec& dX,
 
   Vec x_trial = x + alpha * dX;
   return {x_trial, f(x_trial), Vec{}};
+}
+
+/// @brief Performs line search with Wolfe condition across given direction
+/// @tparam TF Optimization function type
+/// @tparam Vec Vector type
+/// @tparam TGF Gradiend function type
+/// @param f Optimization function
+/// @param grad_f Gradient function
+/// @param x Starting point
+/// @param dX Direction vector
+/// @param fx f(x) at starting point
+/// @param g_dot_dx Dot product g*dX
+/// @param alpha_init Initial value of alpha (typically 1.0)
+/// @param max_iter Maximal backtracks count
+/// @return StepResult structure with all components computed
+template <typename TF, typename TGF, typename Vec>
+StepResult<Vec> wolfe_line_search(TF&& f, TGF&& grad_f, const Vec& x,
+                                  const Vec& dX, typename Vec::RealScalar fx,
+                                  typename Vec::RealScalar g_dot_dx,
+                                  typename Vec::RealScalar alpha_init = 1.0,
+                                  int max_iter = 20) {
+  using Real = typename Vec::RealScalar;
+  Real alpha = alpha_init;
+  Real c1 = Real(1e-4);
+  Real c2 = Real(0.9);
+
+  for (int i = 0; i < max_iter; ++i) {
+    Vec x_trial = x + alpha * dX;
+    Real fx_trial = f(x_trial);
+    Real g_trial = grad_f(x_trial);
+
+    Real armijo = fx + c1 * alpha * g_dot_dx;
+    if (fx_trial >= armijo) {
+      alpha *= 0.5;
+      continue;
+    }
+
+    Real g_trial_dot_dx = g_trial.dot(dX);
+    if (g_trial_dot_dx <= c2 * g_dot_dx) {
+      alpha *= 0.5;
+      continue;
+    }
+
+    return {x_trial, fx_trial, g_trial};
+  }
+
+  Vec x_trial = x + alpha * dX;
+  return {x_trial, f(x_trial), grad_f(x)};
 }
 
 /// @brief Gradient descend
@@ -96,6 +145,47 @@ struct GradientDescent {
   void update(const Vector&, const Vector&, const Vector&, const Vector&) {}
 };
 
+template <typename Vec>
+struct BFGS {
+  using Vector = Vec;
+  using Real = typename Vector::RealScalar;
+  using Mat =
+      Eigen::Matrix<Real, Vector::RowsAtCompileTime, Vector::RowsAtCompileTime>;
+
+  Mat H;
+
+  BFGS() : H(Mat::Identity()) {}
+  explicit BFGS(const Mat& initial_H) : H(initial_H) {}
+
+  template <typename TF, typename TGF>
+  StepResult<Vector> step(TF&& f, TGF&& grad_f, const Vector& x,
+                          const Vector& g,
+                          typename Vector::RealScalar fx) const {
+    Vector dX = -H * g;
+
+    if (g.dot(dX) >= 0) {
+      dX = -g;
+    }
+
+    StepResult<Vector> result;
+    result = wolfe_line_search(f, x, dX, fx, dX.squaredNorm(), Real(1.0));
+
+    Vec sk = result.x - x;
+    Vec yk = result.g - g;
+    Mat I = Mat::Identity();
+    Vec skT = sk.adjoint();
+    Vec ykT = yk.adjoint();
+    Real pk = 1 / (skT * yk);
+
+    H = (Mat::Identity() - pk * sk * ykT) * H *
+            (Mat::Identity() - pk * yk * skT) +
+        pk * sk * skT;
+    return result;
+  }
+
+  void update(const Vector&, const Vector&, const Vector&, const Vector&) {}
+};
+
 template <typename Method>
 class Optimizer {
  public:
@@ -115,8 +205,9 @@ class Optimizer {
   Method& method() { return m_method; }
   Options& options() { return m_options; }
 
-  template <typename TF, typename TGF>
-  OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0) {
+  template <typename TF, typename TGF/*, typename TCallback*/>
+  OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0/*,
+                                   TCallback callback = {}*/) {
     Vector x = x0;
     Real fx = f(x);
     Vector g = grad_f(x);
@@ -124,6 +215,8 @@ class Optimizer {
     Real g0_norm = g_norm;
 
     OptimizerResult<Vector> result(x);
+
+    // callback(std::size_t(0), x, fx, g);
 
     for (std::size_t iter = 0; iter < m_options.max_iter; ++iter) {
       // 1. Проверка сходимости (норма градиента)
@@ -143,6 +236,8 @@ class Optimizer {
       fx = step_res.fx;
       g = step_res.g;
       g_norm = g.norm();
+
+      // callback(iter + 1, x, fx, g);
     }
 
     // Если достигли лимита итераций
