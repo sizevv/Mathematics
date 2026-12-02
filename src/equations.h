@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <functional>
 #include <limits>
 
@@ -197,7 +198,7 @@ Real bisection_solve(TF&& f, Real a, Real b, Real tol = Real(1e-6),
     return std::numeric_limits<Real>::quiet_NaN();
   }
 
-  Real x = (a + b) / 2;
+  Real x = (a + b) / Real(2.0);
   for (int i = 0; i < max_iter; ++i) {
     if (std::abs(b - a) < tol) {
       return x;
@@ -210,7 +211,7 @@ Real bisection_solve(TF&& f, Real a, Real b, Real tol = Real(1e-6),
       b = x;
       fb = fx;
     }
-    x = (a + b) / 2;
+    x = (a + b) / Real(2.0);
   }
   return x;
 }
