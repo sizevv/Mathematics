@@ -171,4 +171,48 @@ SolverResult<Vec> newton_solve(TF&& F, const Vec& X0,
   return newton_solve(F, J_func, X0, opt);
 }
 
+template <typename Real>
+bool isSameSign(Real a, Real b) {
+  return (a > 0 && b > 0) || (a < 0 && b < 0);
+}
+
+/// @brief Finds a root of a 1D function using the bisection method
+/// @tparam TF Type of the function (takes Real, returns Real)
+/// @tparam Real Scalar type (double, float, etc.)
+/// @param f The function to find the root of
+/// @param a Left bound of the interval
+/// @param b Right bound of the interval
+/// @param tol Tolerance for the interval width
+/// @param max_iter Maximum number of iterations
+/// @return The approximate root
+template <typename TF, typename Real>
+Real bisection_solve(TF&& f, Real a, Real b, Real tol = Real(1e-6),
+                     int max_iter = 50) {
+  Real fa = f(a);
+  Real fb = f(b);
+  if (fa == 0) return a;
+  if (fb == 0) return b;
+
+  if (isSameSign(fa, fb)) {
+    return std::numeric_limits<Real>::quiet_NaN();
+  }
+
+  Real x = (a + b) / 2;
+  for (int i = 0; i < max_iter; ++i) {
+    if (std::abs(b - a) < tol) {
+      return x;
+    }
+    Real fx = f(x);
+    if (isSameSign(fa, fx)) {
+      a = x;
+      fa = fx;
+    } else {
+      b = x;
+      fb = fx;
+    }
+    x = (a + b) / 2;
+  }
+  return x;
+}
+
 }  // namespace siz
