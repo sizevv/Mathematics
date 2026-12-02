@@ -177,7 +177,11 @@ void test_bfgs() {
 
   // 3. Run optimization
   // (Assuming you haven't uncommented the callback yet, so just 3 arguments)
-  auto result = opt.minimize(f, grad_f, x0);
+  auto callback = [&](int i, Vec x, Vec::RealScalar f, Vec g) {
+    std::cout << "Iteration " << i << ": x[0] = " << x[0] << ", x[1] = " << x[1]
+              << ", f(x) = " << f << std::endl;
+  };
+  auto result = opt.minimize(f, grad_f, x0, callback);
 
   // 4. Print results
   std::cout << std::fixed << std::setprecision(6);

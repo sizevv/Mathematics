@@ -202,17 +202,22 @@ class Optimizer {
   Method m_method;
   Options m_options;
 
- public:
-  Optimizer() = default;
+ private:
+  struct NoOpCallback {
+    template <typename... Args>
+    void operator()(Args&&...) const {}
+ };
+
+ public : Optimizer() = default;
   explicit Optimizer(Method method, Options opt = {})
       : m_method(std::move(method)), m_options(opt) {}
 
   Method& method() { return m_method; }
   Options& options() { return m_options; }
 
-  template <typename TF, typename TGF/*, typename TCallback*/>
-  OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0/*,
-                                   TCallback callback = {}*/) {
+  template <typename TF, typename TGF, typename TCallback = NoOpCallback>
+  OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0,
+                                   TCallback callback = {}) {
     Vector x = x0;
     Real fx = f(x);
     Vector g = grad_f(x);
@@ -221,7 +226,7 @@ class Optimizer {
 
     OptimizerResult<Vector> result(x);
 
-    // callback(std::size_t(0), x, fx, g);
+    callback(std::size_t(0), x, fx, g);
 
     for (std::size_t iter = 0; iter < m_options.max_iter; ++iter) {
       // 1. Проверка сходимости (норма градиента)
@@ -242,7 +247,7 @@ class Optimizer {
       g = step_res.g;
       g_norm = g.norm();
 
-      // callback(iter + 1, x, fx, g);
+      callback(iter + 1, x, fx, g);
     }
 
     // Если достигли лимита итераций
