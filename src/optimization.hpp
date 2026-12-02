@@ -173,7 +173,9 @@ struct BFGS {
     Vector yk = result.g - g;
     Real sy = sk.dot(yk);
 
-    if (sy > Real(1.0)) {
+    Real ss = sk.squaredNorm();
+    Real yy = yk.squaredNorm();
+    if (sy > Real(1e-10) * std::sqrt(ss * yy)) {
       Real pk = Real(1.0) / sy;
       Vector Hy = H * yk;     // O(N^2)
       Real yHy = yk.dot(Hy);  // O(N)
@@ -206,9 +208,10 @@ class Optimizer {
   struct NoOpCallback {
     template <typename... Args>
     void operator()(Args&&...) const {}
- };
+  };
 
- public : Optimizer() = default;
+ public:
+  Optimizer() = default;
   explicit Optimizer(Method method, Options opt = {})
       : m_method(std::move(method)), m_options(opt) {}
 
