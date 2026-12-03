@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "Eigen/Dense"
+#include "mathutils.h"
 
 namespace siz {
 
@@ -170,11 +171,6 @@ SolverResult<Vec> newton_solve(TF&& F, const Vec& X0,
       Eigen::Matrix<Real, Vec::RowsAtCompileTime, Vec::RowsAtCompileTime>;
   auto J_func = [&F, &h_dif](const Vec& X) { return jacobs(F, X, h_dif); };
   return newton_solve(F, J_func, X0, opt);
-}
-
-template <typename Real>
-bool isSameSign(Real a, Real b) {
-  return (a > 0 && b > 0) || (a < 0 && b < 0);
 }
 
 /// @brief Finds a root of a 1D function using the bisection method
