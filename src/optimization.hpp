@@ -71,6 +71,59 @@ StepResult<Vec> line_search(TF&& f, const Vec& x, const Vec& dX,
   return {x_trial, f(x_trial), Vec{}};
 }
 
+/// @brief Zoom phase of the Wolfe line search
+/// @tparam TF Optimization function type
+/// @tparam TGF Gradient function type
+/// @tparam Vec Vector type
+/// @param f Optimization function
+/// @param grad_f Gradient function
+/// @param x Starting point
+/// @param dX Direction vector
+/// @param fx f(x) at starting point
+/// @param g_dot_dx Dot product g*dX at starting point
+/// @param alpha_lo Lower bound of the interval (where Armijo holds)
+/// @param alpha_hi Upper bound of the interval (where Armijo fails)
+/// @param max_iter Maximal iterations count
+/// @return StepResult structure
+template <typename TF, typename TGF, typename Vec>
+StepResult<Vec> zoom(TF&& f, TGF&& grad_f, const Vec& x, const Vec& dX,
+                     typename Vec::RealScalar fx,
+                     typename Vec::RealScalar g_dot_dx,
+                     typename Vec::RealScalar alpha_lo,
+                     typename Vec::RealScalar alpha_hi, int max_iter = 20) {
+  using Real = typename Vec::RealScalar;
+  Real c1 = Real(1e-4);
+  Real c2 = Real(0.9);
+  Real fx_lo = fx;
+
+  for (int i = 0; i < max_iter; ++i) {
+    Real alpha_j = (alpha_lo + alpha_hi) / Real(2.0);
+
+    Vec x_j = x + alpha_j * dX;
+    Real fx_j = f(x_j);
+    Vec g_j = grad_f(x_j);
+    Real g_j_dot_dx = g_j.dot(dX);
+
+    Real armijo = fx + c1 * alpha_j * g_dot_dx;
+
+    if (fx_j > armijo || fx_j >= fx_lo) {
+      alpha_hi = alpha_j;
+    } else {
+      if (g_j_dot_dx >= c2 * g_dot_dx) {
+        return {x_j, fx_j, g_j};
+      }
+      if (g_j_dot_dx >= 0) {
+        alpha_hi = alpha_j;
+      } else {
+        alpha_lo = alpha_j;
+        fx_lo = fx_j;
+      }
+    }
+  }
+  Vec x_best = x + alpha_lo * dX;
+  return {x_best, f(x_best), grad_f(x_best)};
+}
+
 /// @brief Performs line search with Wolfe condition across given direction
 /// @tparam TF Optimization function type
 /// @tparam Vec Vector type
@@ -85,38 +138,45 @@ StepResult<Vec> line_search(TF&& f, const Vec& x, const Vec& dX,
 /// @param max_iter Maximal backtracks count
 /// @return StepResult structure with all components computed
 template <typename TF, typename TGF, typename Vec>
-StepResult<Vec> wolfe_line_search(TF&& f, TGF&& grad_f, const Vec& x,
-                                  const Vec& dX, typename Vec::RealScalar fx,
-                                  typename Vec::RealScalar g_dot_dx,
-                                  typename Vec::RealScalar alpha_init = 1.0,
-                                  int max_iter = 20) {
+StepResult<Vec> wolfe_line_search(
+    TF&& f, TGF&& grad_f, const Vec& x, const Vec& dX,
+    typename Vec::RealScalar fx, typename Vec::RealScalar g_dot_dx,
+    typename Vec::RealScalar alpha_init = typename Vec::RealScalar(1.0),
+    int max_iter = 20) {
   using Real = typename Vec::RealScalar;
-  Real alpha = alpha_init;
   Real c1 = Real(1e-4);
   Real c2 = Real(0.9);
+  Real alpha_lo = Real(0.0);
+  Real alpha_hi = alpha_init;
+  Vec x_hi = x + alpha_hi * dX;
+  Real fx_lo = fx;
+  Real fx_hi = f(x_hi);
 
   for (int i = 0; i < max_iter; ++i) {
-    Vec x_trial = x + alpha * dX;
-    Real fx_trial = f(x_trial);
-    Vec g_trial = grad_f(x_trial);
-
-    Real armijo = fx + c1 * alpha * g_dot_dx;
-    if (fx_trial >= armijo) {
-      alpha *= 0.5;
-      continue;
+    Real armijo = fx + c1 * alpha_hi * g_dot_dx;
+    if (fx_hi > armijo || (i > 0 && fx_hi > fx_lo)) {
+      return zoom(f, grad_f, x, dX, fx, g_dot_dx, alpha_lo, alpha_hi);
     }
 
-    Real g_trial_dot_dx = g_trial.dot(dX);
-    if (g_trial_dot_dx <= c2 * g_dot_dx) {
-      alpha *= 0.5;
-      continue;
+    Vec g_hi = grad_f(x_hi);
+    Real g_hi_dot_dx = g_hi.dot(dX);
+
+    if (g_hi_dot_dx >= c2 * g_dot_dx) {
+      return {x_hi, fx_hi, g_hi};
     }
 
-    return {x_trial, fx_trial, g_trial};
+    if (g_hi_dot_dx >= 0) {
+      return zoom(f, grad_f, x, dX, fx, g_dot_dx, alpha_lo, alpha_hi);
+    }
+
+    alpha_lo = alpha_hi;
+    alpha_hi *= Real(2.0);
+    x_hi = x + alpha_hi * dX;
+    fx_lo = fx_hi;
+    fx_hi = f(x_hi);
   }
 
-  Vec x_trial = x + alpha * dX;
-  return {x_trial, f(x_trial), grad_f(x_trial)};
+  return {x_hi, fx_hi, grad_f(x_hi)};
 }
 
 /// @brief Gradient descend

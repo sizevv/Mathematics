@@ -6,6 +6,7 @@
 #include "optimization.hpp"
 #include "state.hpp"
 #include "steppers.hpp"
+#include "equations.h"
 
 void test() {
   // Use a 1x1 vector to represent a scalar
@@ -194,6 +195,20 @@ void test_bfgs() {
   double dist_to_min = (result.X - Vec::Ones()).norm();
   std::cout << "Distance to true minimum (1,1): " << dist_to_min << "\n";
   std::cout << "=====================================================\n\n";
+}
+
+void test_bisection() {
+    auto f = [](double x) { return x * x - 4.0; };
+    
+    // Ищем корень на отрезке [0, 5]
+    double root = siz::bisection_solve(f, 0.0, 5.0, 1e-8);
+    
+    std::cout << "Root: " << root << std::endl; // Должно быть 2.0
+    
+    // Проверка на отсутствие корня (f(x) = x^2 + 4 всегда > 0)
+    auto no_root_f = [](double x) { return x * x + 4.0; };
+    double nan_root = siz::bisection_solve(no_root_f, 0.0, 5.0);
+    std::cout << "No root: " << nan_root << std::endl; // Должно быть nan
 }
 
 int main() {
