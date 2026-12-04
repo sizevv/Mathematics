@@ -298,7 +298,7 @@ class Optimizer {
 
   template <typename TF, typename TGF, typename TCallback = NoOpCallback>
   OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0,
-                                   TCallback&& callback = NoOpCallback) {
+                                   TCallback&& callback = {}) {
     // Initialization
     Vector x = x0;
     Real fx = f(x);
