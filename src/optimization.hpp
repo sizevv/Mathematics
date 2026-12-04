@@ -97,18 +97,23 @@ StepResult<Vec> zoom(TF&& f, TGF&& grad_f, const Vec& x, const Vec& dX,
   Real fx_lo = fx;
 
   for (int i = 0; i < max_iter; ++i) {
+    // Try midpoint
     Real alpha_j = (alpha_lo + alpha_hi) / Real(2.0);
 
+    // Evaluate
     Vec x_j = x + alpha_j * dX;
     Real fx_j = f(x_j);
     Vec g_j = grad_f(x_j);
     Real g_j_dot_dx = g_j.dot(dX);
 
+    // Check Armijo
     Real armijo = fx + c1 * alpha_j * g_dot_dx;
 
     if (fx_j > armijo || fx_j >= fx_lo) {
+      // On Armijo fail zoom to the left
       alpha_hi = alpha_j;
     } else {
+      // Check second Wolfe condition
       if (g_j_dot_dx >= c2 * g_dot_dx) {
         return {x_j, fx_j, g_j};
       }
@@ -146,29 +151,37 @@ StepResult<Vec> wolfe_line_search(
   using Real = typename Vec::RealScalar;
   Real c1 = Real(1e-4);
   Real c2 = Real(0.9);
+  // Initialization
   Real alpha_lo = Real(0.0);
   Real alpha_hi = alpha_init;
   Vec x_hi = x + alpha_hi * dX;
   Real fx_lo = fx;
   Real fx_hi = f(x_hi);
-
+  // Search loop
   for (int i = 0; i < max_iter; ++i) {
+    // Armijo condition check
     Real armijo = fx + c1 * alpha_hi * g_dot_dx;
     if (fx_hi > armijo || (i > 0 && fx_hi > fx_lo)) {
+      // On Armijo fail search for point in the current interval [alpha_lo,
+      // alpha_hi]
       return zoom(f, grad_f, x, dX, fx, g_dot_dx, alpha_lo, alpha_hi);
     }
 
+    // Second Wolfe condition check
     Vec g_hi = grad_f(x_hi);
     Real g_hi_dot_dx = g_hi.dot(dX);
 
     if (g_hi_dot_dx >= c2 * g_dot_dx) {
+      // All Wolfe conditions are valid
       return {x_hi, fx_hi, g_hi};
     }
 
+    // If began ascending, break
     if (g_hi_dot_dx >= 0) {
       return zoom(f, grad_f, x, dX, fx, g_dot_dx, alpha_lo, alpha_hi);
     }
 
+    // Update
     alpha_lo = alpha_hi;
     alpha_hi *= Real(2.0);
     x_hi = x + alpha_hi * dX;
@@ -205,6 +218,8 @@ struct GradientDescent {
   void update(const Vector&, const Vector&, const Vector&, const Vector&) {}
 };
 
+/// @brief BFGS algorithm
+/// @tparam Vec Vector type
 template <typename Vec>
 struct BFGS {
   using Vector = Vec;
@@ -220,15 +235,19 @@ struct BFGS {
   template <typename TF, typename TGF>
   StepResult<Vector> step(TF&& f, TGF&& grad_f, const Vector& x,
                           const Vector& g, typename Vector::RealScalar fx) {
+    // Direction vector
     Vector dX = -H * g;
 
+    // If positive scalar product, reset to gradient
     if (g.dot(dX) >= 0) {
       dX = -g;
     }
 
+    // Perform Wolfe line search to find next point
     StepResult<Vector> result;
     result = wolfe_line_search(f, grad_f, x, dX, fx, g.dot(dX), Real(1.0));
 
+    // Computation of H-1 approximation
     Vector sk = result.x - x;
     Vector yk = result.g - g;
     Real sy = sk.dot(yk);
@@ -239,9 +258,6 @@ struct BFGS {
       Real pk = Real(1.0) / sy;
       Vector Hy = H * yk;     // O(N^2)
       Real yHy = yk.dot(Hy);  // O(N)
-
-      // Операция -= и += с noalias() работает прямо в памяти, без создания
-      // временных матриц
       H.noalias() -= pk * (sk * Hy.transpose() + Hy * sk.transpose());
       H.noalias() += pk * (Real(1.0) + pk * yHy) * (sk * sk.transpose());
     } else {
@@ -253,6 +269,8 @@ struct BFGS {
   void update(const Vector&, const Vector&, const Vector&, const Vector&) {}
 };
 
+/// @brief Optimization class
+/// @tparam Method Method of optimization (policy class)
 template <typename Method>
 class Optimizer {
  public:
@@ -280,7 +298,8 @@ class Optimizer {
 
   template <typename TF, typename TGF, typename TCallback = NoOpCallback>
   OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0,
-                                   TCallback callback = {}) {
+                                   TCallback&& callback = NoOpCallback) {
+    // Initialization
     Vector x = x0;
     Real fx = f(x);
     Vector g = grad_f(x);
@@ -292,7 +311,7 @@ class Optimizer {
     callback(std::size_t(0), x, fx, g);
 
     for (std::size_t iter = 0; iter < m_options.max_iter; ++iter) {
-      // 1. Проверка сходимости (норма градиента)
+      // Check if result converged with given tolerance
       if (g_norm <= m_options.atol + m_options.rtol * g0_norm) {
         result.X = x;
         result.converged = true;
@@ -301,20 +320,20 @@ class Optimizer {
         return result;
       }
 
-      // 2. Метод делает шаг (внутри него уже есть Line Search)
+      // Find next point
       StepResult<Vector> step_res = m_method.step(f, grad_f, x, g, fx);
 
-      // 3. Обновляем переменные для следующей итерации
-      x = step_res.x;
+      // Update
+      x = std::move(step_res.x);
       fx = step_res.fx;
-      g = step_res.g;
+      g = std::move(step_res.g);
       g_norm = g.norm();
 
       callback(iter + 1, x, fx, g);
     }
 
-    // Если достигли лимита итераций
-    result.X = x;
+    // Finalize
+    result.X = std::move(x);
     result.iterations = m_options.max_iter;
     result.f_val = fx;
     return result;
