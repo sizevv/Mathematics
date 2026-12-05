@@ -296,6 +296,15 @@ class Optimizer {
   Method& method() { return m_method; }
   Options& options() { return m_options; }
 
+  /// @brief Minimizes given function
+  /// @tparam TF Function type
+  /// @tparam TGF Gradient function type
+  /// @tparam TCallback Callback function type
+  /// @param f Function to minimize
+  /// @param grad_f Gradient function
+  /// @param x0 Starting point
+  /// @param callback Callback function callback(size_t i, Vec x, Real fx, Vec g)
+  /// @return Result structure
   template <typename TF, typename TGF, typename TCallback = NoOpCallback>
   OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0,
                                    TCallback&& callback = {}) {
