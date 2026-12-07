@@ -6,6 +6,7 @@
 
 #include "Eigen/Dense"
 #include "mathutils.h"
+#include "numeric_derivatives.hpp"
 
 namespace siz {
 
