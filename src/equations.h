@@ -6,7 +6,7 @@
 
 #include "Eigen/Dense"
 #include "mathutils.h"
-// #include "numeric_derivatives.hpp"
+#include "finite_derivatives.hpp"
 
 namespace siz {
 
@@ -170,7 +170,7 @@ SolverResult<Vec> newton_solve(TF&& F, const Vec& X0,
   using Real = typename Vec::RealScalar;
   using Mat =
       Eigen::Matrix<Real, Vec::RowsAtCompileTime, Vec::RowsAtCompileTime>;
-  auto J_func = [&F, &h_dif](const Vec& X) { return jacobs(F, X, h_dif); };
+  auto J_func = [&F, &h_dif](const Vec& X) { return jacobi_matrix<DifferenceMode::Central>(F, X, h_dif); };
   return newton_solve(F, J_func, X0, opt);
 }
 

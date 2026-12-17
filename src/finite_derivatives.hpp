@@ -516,4 +516,14 @@ auto jacobi_matrix(TF&& F, VecX& x, const VecX& h,
   return J;
 }
 
+template <DifferenceMode Mode = DifferenceMode::Right, typename TF, typename VecX>
+auto jacobi_matrix(TF&& F, VecX& x, const VecX& h) {
+  return jacobi_matrix<Mode>(F, x, h, F(x));
+}
+
+template <DifferenceMode Mode = DifferenceMode::Right, typename TF, typename VecX>
+auto jacobi_matrix(TF&& F, const VecX& x, const VecX& h) {
+  return jacobi_matrix<Mode>(F, x, h, F(x));
+}
+
 }  // namespace siz

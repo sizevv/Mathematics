@@ -67,7 +67,7 @@ void test2() {
   test();
   std::cout << "==============================================" << std::endl;
   using V = siz::State<2>;
-  siz::OdeSolver<siz::RK4<V>> solver;
+  siz::OdeSolver<siz::ImplicitEuler<V>> solver;
   solver.settings().h = 1e-2;
 
   solver.plan().x0 = 0.0;
@@ -213,5 +213,7 @@ void test_bisection() {
 
 int main() {
   test_bfgs();
+
+  test2();
   return 0;
 }
