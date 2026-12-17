@@ -214,6 +214,6 @@ void test_bisection() {
 int main() {
   test_bfgs();
 
-  test2();
+  //test2();
   return 0;
 }

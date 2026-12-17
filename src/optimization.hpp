@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <concepts>
+
 namespace siz {
 
 template <typename Vec>
@@ -306,6 +308,7 @@ class Optimizer {
   /// @param callback Callback function callback(size_t i, Vec x, Real fx, Vec g)
   /// @return Result structure
   template <typename TF, typename TGF, typename TCallback = NoOpCallback>
+    requires std::invocable<TCallback, std::size_t, const Vector&, Real, const Vector&>
   OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0,
                                    TCallback&& callback = {}) {
     // Initialization
