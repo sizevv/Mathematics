@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <utility>
 #include <limits>
 #include <concepts>
 
@@ -269,6 +270,36 @@ struct BFGS {
   }
 
   void update(const Vector&, const Vector&, const Vector&, const Vector&) {}
+};
+
+/// @brief Objective direction for optimization
+enum class Objective {
+  Minimize,   ///< minimize F(x)
+  Maximize,   ///< maximize F(x), equivalent to minimize −F(x)
+};
+
+/// @brief Plan for optimization: initial guess + per-step callback
+/// @tparam Vec Eigen vector type (e.g. Eigen::VectorXd)
+template <typename Vec>
+struct OptimizationPlan {
+  using Real = typename Vec::RealScalar;
+
+  /// @brief Called at each optimization iteration.
+  /// @param iter      Iteration number (0-based)
+  /// @param x         Current point
+  /// @param value     Objective value at x (F(x))
+  /// @param gradient  Gradient at x (∇F(x)), same size as x
+  using Callback = std::function<void(std::size_t, const Vec&, Real, const Vec&)>;
+
+  Vec x0;  ///< Initial x
+
+  Callback callback = [](std::size_t, const Vec&, Real, const Vec&) {
+  };  ///< Function to be called at each step
+
+  Objective objective;  ///< Optimization direction
+
+  OptimizationPlan(Vec x, Objective obj = Objective::Minimize) : x0(std::move(x)), objective(obj) {}
+  OptimizationPlan(Vec x, Callback cb, Objective obj = Objective::Minimize) : x0(std::move(x)), callback(cb), objective(obj) {}
 };
 
 /// @brief Optimization class

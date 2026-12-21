@@ -7,6 +7,7 @@
 #include "state.hpp"
 #include "steppers.hpp"
 #include "equations.h"
+#include "finite_derivatives.hpp"
 
 void test() {
   // Use a 1x1 vector to represent a scalar
@@ -155,12 +156,12 @@ void test_bfgs() {
   };
 
   // Gradient of the Rosenbrock function
-  auto grad_f = [](const Vec& x) -> Vec {
+  /*auto grad_f = [](const Vec& x) -> Vec {
     Vec g;
     g[0] = -2.0 * (1.0 - x[0]) - 400.0 * x[0] * (x[1] - x[0] * x[0]);
     g[1] = 200.0 * (x[1] - x[0] * x[0]);
     return g;
-  };
+  };*/
 
   // 1. Create BFGS Optimizer
   siz::Optimizer<siz::BFGS<Vec>> opt;
@@ -181,6 +182,10 @@ void test_bfgs() {
   auto callback = [&](int i, Vec x, Vec::RealScalar f, Vec g) {
     std::cout << "Iteration " << i << ": x[0] = " << x[0] << ", x[1] = " << x[1]
               << ", f(x) = " << f << std::endl;
+  };
+
+  auto grad_f = [&](const Vec& x) -> Vec {
+    return siz::gradient(f, x, {0.0001, 0.0001});
   };
   auto result = opt.minimize(f, grad_f, x0, callback);
 
