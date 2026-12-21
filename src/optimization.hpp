@@ -2,11 +2,11 @@
 
 #include <Eigen/Dense>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <functional>
-#include <utility>
 #include <limits>
-#include <concepts>
+#include <utility>
 
 namespace siz {
 
@@ -274,8 +274,8 @@ struct BFGS {
 
 /// @brief Objective direction for optimization
 enum class Objective {
-  Minimize,   ///< minimize F(x)
-  Maximize,   ///< maximize F(x), equivalent to minimize −F(x)
+  Minimize,  ///< minimize F(x)
+  Maximize,  ///< maximize F(x), equivalent to minimize −F(x)
 };
 
 /// @brief Plan for optimization: initial guess + per-step callback
@@ -289,17 +289,17 @@ struct OptimizationPlan {
   /// @param x         Current point
   /// @param value     Objective value at x (F(x))
   /// @param gradient  Gradient at x (∇F(x)), same size as x
-  using Callback = std::function<void(std::size_t, const Vec&, Real, const Vec&)>;
-
-  Vec x0;  ///< Initial x
+  using Callback =
+      std::function<void(std::size_t, const Vec&, Real, const Vec&)>;
 
   Callback callback = [](std::size_t, const Vec&, Real, const Vec&) {
   };  ///< Function to be called at each step
 
   Objective objective;  ///< Optimization direction
 
-  OptimizationPlan(Vec x, Objective obj = Objective::Minimize) : x0(std::move(x)), objective(obj) {}
-  OptimizationPlan(Vec x, Callback cb, Objective obj = Objective::Minimize) : x0(std::move(x)), callback(cb), objective(obj) {}
+  OptimizationPlan(Objective obj = Objective::Minimize) : objective(obj) {}
+  OptimizationPlan(Callback cb, Objective obj = Objective::Minimize)
+      : callback(cb), objective(obj) {}
 };
 
 /// @brief Optimization class
@@ -315,12 +315,6 @@ class Optimizer {
   Method m_method;
   Options m_options;
 
- private:
-  struct NoOpCallback {
-    template <typename... Args>
-    void operator()(Args&&...) const {}
-  };
-
  public:
   Optimizer() = default;
   explicit Optimizer(Method method, Options opt = {})
@@ -329,29 +323,34 @@ class Optimizer {
   Method& method() { return m_method; }
   Options& options() { return m_options; }
 
-  /// @brief Minimizes given function
-  /// @tparam TF Function type
-  /// @tparam TGF Gradient function type
-  /// @tparam TCallback Callback function type
-  /// @param f Function to minimize
-  /// @param grad_f Gradient function
-  /// @param x0 Starting point
-  /// @param callback Callback function callback(size_t i, Vec x, Real fx, Vec g)
+  /// @brief Optimizes given function
+  /// @tparam TF  Callable F(const Vector&) -> Real
+  /// @tparam TGF Callable grad_F(const Vector&) -> Vector
+  /// @param f      Objective function
+  /// @param grad_f Gradient of f
+  /// @param x0     Starting point
+  /// @param op     Plan: objective direction + per-step callback
   /// @return Result structure
-  template <typename TF, typename TGF, typename TCallback = NoOpCallback>
-    requires std::invocable<TCallback, std::size_t, const Vector&, Real, const Vector&>
-  OptimizerResult<Vector> minimize(TF&& f, TGF&& grad_f, const Vector& x0,
-                                   TCallback&& callback = {}) {
+  template <typename TF, typename TGF>
+  OptimizerResult<Vector> optimize(
+      TF&& f, TGF&& grad_f, const Vector& x0,
+      OptimizationPlan<Vector> op = OptimizationPlan<Vector>()) {
+    Real sign = (op.objective == Objective::Minimize) ? Real(1.0) : Real(-1.0);
+    auto f_eff = [&](const Vector& x) -> Real { return sign * f(x); };
+    auto grad_f_eff = [&](const Vector& x) -> Vector {
+      return sign * grad_f(x);
+    };
+
     // Initialization
     Vector x = x0;
-    Real fx = f(x);
-    Vector g = grad_f(x);
+    Real fx = f_eff(x);
+    Vector g = grad_f_eff(x);
     Real g_norm = g.norm();
     Real g0_norm = g_norm;
 
     OptimizerResult<Vector> result(x);
 
-    callback(std::size_t(0), x, fx, g);
+    op.callback(std::size_t(0), x, sign * fx, sign * g);
 
     for (std::size_t iter = 0; iter < m_options.max_iter; ++iter) {
       // Check if result converged with given tolerance
@@ -359,12 +358,12 @@ class Optimizer {
         result.X = x;
         result.converged = true;
         result.iterations = iter;
-        result.f_val = fx;
+        result.f_val = sign * fx;
         return result;
       }
 
       // Find next point
-      StepResult<Vector> step_res = m_method.step(f, grad_f, x, g, fx);
+      StepResult<Vector> step_res = m_method.step(f_eff, grad_f_eff, x, g, fx);
 
       // Update
       x = std::move(step_res.x);
@@ -372,13 +371,13 @@ class Optimizer {
       g = std::move(step_res.g);
       g_norm = g.norm();
 
-      callback(iter + 1, x, fx, g);
+      op.callback(iter + 1, x, sign * fx, sign * g);
     }
 
     // Finalize
     result.X = std::move(x);
     result.iterations = m_options.max_iter;
-    result.f_val = fx;
+    result.f_val = sign * fx;
     return result;
   }
 };
