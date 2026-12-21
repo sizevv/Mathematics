@@ -380,6 +380,17 @@ class Optimizer {
     result.f_val = sign * fx;
     return result;
   }
+
+  template <typename TF, typename TGF>
+  OptimizerResult<Vector> optimize(TF&& f, TGF&& grad_f, const Vector& x0,
+                                   Objective objective) {
+    return optimize(f, grad_f, x0, OptimizationPlan<Vector>(objective));
+  }
+
+  template <typename TF, typename TGF>
+  OptimizerResult<Vector> optimize(TF&& f, TGF&& grad_f, const Vector& x0, std::function<void(std::size_t, const Vector&, Real, const Vector&)> callback, Objective objective = Objective::Minimize) {
+    return optimize(f, grad_f, x0, OptimizationPlan<Vector>(callback, objective));
+  }
 };
 
 }  // namespace siz

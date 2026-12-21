@@ -2,12 +2,12 @@
 #include <iostream>
 #include <tuple>
 
+#include "equations.h"
+#include "finite_derivatives.hpp"
 #include "ode_solver.h"
 #include "optimization.hpp"
 #include "state.hpp"
 #include "steppers.hpp"
-#include "equations.h"
-#include "finite_derivatives.hpp"
 
 void test() {
   // Use a 1x1 vector to represent a scalar
@@ -127,7 +127,7 @@ void test_gradient_descent() {
   std::cout << "Initial f(x) : " << f(x0) << "\n\n";
 
   // 5. Run optimization
-  auto result = opt.minimize(f, grad_f, x0);
+  auto result = opt.optimize(f, grad_f, x0);
 
   // 6. Print results
   std::cout << std::fixed << std::setprecision(6);
@@ -187,7 +187,7 @@ void test_bfgs() {
   auto grad_f = [&](const Vec& x) -> Vec {
     return siz::gradient(f, x, {0.0001, 0.0001});
   };
-  auto result = opt.minimize(f, grad_f, x0, callback);
+  auto result = opt.optimize(f, grad_f, x0, callback);
 
   // 4. Print results
   std::cout << std::fixed << std::setprecision(6);
@@ -203,22 +203,22 @@ void test_bfgs() {
 }
 
 void test_bisection() {
-    auto f = [](double x) { return x * x - 4.0; };
-    
-    // Ищем корень на отрезке [0, 5]
-    double root = siz::bisection_solve(f, 0.0, 5.0, 1e-8);
-    
-    std::cout << "Root: " << root << std::endl; // Должно быть 2.0
-    
-    // Проверка на отсутствие корня (f(x) = x^2 + 4 всегда > 0)
-    auto no_root_f = [](double x) { return x * x + 4.0; };
-    double nan_root = siz::bisection_solve(no_root_f, 0.0, 5.0);
-    std::cout << "No root: " << nan_root << std::endl; // Должно быть nan
+  auto f = [](double x) { return x * x - 4.0; };
+
+  // Ищем корень на отрезке [0, 5]
+  double root = siz::bisection_solve(f, 0.0, 5.0, 1e-8);
+
+  std::cout << "Root: " << root << std::endl;  // Должно быть 2.0
+
+  // Проверка на отсутствие корня (f(x) = x^2 + 4 всегда > 0)
+  auto no_root_f = [](double x) { return x * x + 4.0; };
+  double nan_root = siz::bisection_solve(no_root_f, 0.0, 5.0);
+  std::cout << "No root: " << nan_root << std::endl;  // Должно быть nan
 }
 
 int main() {
   test_bfgs();
 
-  //test2();
+  // test2();
   return 0;
 }
