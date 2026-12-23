@@ -8,6 +8,7 @@
 #include "optimization.hpp"
 #include "state.hpp"
 #include "steppers.hpp"
+#include "callbacks.hpp"
 
 void test() {
   // Use a 1x1 vector to represent a scalar
@@ -187,7 +188,7 @@ void test_bfgs() {
   auto grad_f = [&](const Vec& x) -> Vec {
     return siz::gradient(f, x, {0.0001, 0.0001});
   };
-  auto result = opt.optimize(f, grad_f, x0, callback);
+  auto result = opt.optimize(f, grad_f, x0, callbacks::opt::print<Vec>());
 
   // 4. Print results
   std::cout << std::fixed << std::setprecision(6);
