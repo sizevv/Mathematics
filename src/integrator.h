@@ -96,22 +96,25 @@ struct AdaptiveStepSettings;
 template <typename Vec>
 struct IntegrationPlan {
   using Real = typename Vec::RealScalar;
-  using EventFunc = std::function<Real(Real, const Vec&)>;
-  using Callback = std::function<void(Real, const Vec&)>;
+  using EventFunc = std::function<Real(std::size_t, Real, const Vec&)>;
+  using Callback = std::function<void(std::size_t, Real, const Vec&)>;
 
   Real x0 = Real(0);  ///> Initial x
   Vec y0;             ///> Initial state vector
 
-  EventFunc event_func = [](Real, const Vec&) {
+  EventFunc event_func = [](std::size_t, Real, const Vec&) {
     return Real(0);
   };  ///> When this function changes sign, integration should be halted
-  Callback callback = [](Real, const Vec&) {
+  Callback callback = [](std::size_t, Real, const Vec&) {
   };  ///> Function to be called at each step
 
   std::stack<EventX<Vec>> x_events;  ///> Event stack in x-domain
-  bool finish_on_empty =
-      true;  ///> When set to true, integration finishes if stack is empty or
-             ///event_func signalized; otherwise only when event_func signalizes
+  bool finish_on_empty = true;  ///> When set to true, integration finishes if
+                                ///stack is empty or event_func signalized;
+                                /// otherwise only when event_func signalizes
+
+  IntegrationPlan() = default;
+  IntegrationPlan(const Vec& Y0) : y0(Y0) {}
 };
 
 /// @brief Main integrator class
@@ -150,19 +153,19 @@ class Integrator {
       x_events.top().trigger(x, y);
       x_events.pop();
       if (x_events.empty() && ip.finish_on_empty) {
-        ip.callback(x, y);
+        ip.callback(0, x, y);
         return y;
       }
     }
     // event function value to compare with
-    Real event_base = ip.event_func(x, y);
+    Real event_base = ip.event_func(0, x, y);
 
-    ip.callback(x, y);
+    ip.callback(0, x, y);
 
     if constexpr (!Stepper::is_adaptive) {
       Real h = m_settings.h;
 
-      while (true) {
+      for (std::size_t iter = 0;; ++iter) {
         bool hitting_time_event = false;
 
         // check whether event is coming
@@ -174,7 +177,7 @@ class Integrator {
         Real x_next = x + h;
         Vector y_next = m_stepper.step(std::forward<F>(f), x, y, h);
         Real event_next =
-            ip.event_func(x_next, y_next);  // evaluate event function
+            ip.event_func(iter, x_next, y_next);  // evaluate event function
 
         StepAction action = StepAction::Accept;  // default
 
@@ -215,23 +218,23 @@ class Integrator {
               x_events.top().trigger(x, y);
               x_events.pop();
               if (x_events.empty() && ip.finish_on_empty == true) {
-                ip.callback(x, y);
+                ip.callback(iter, x, y);
                 return y;
               }
             }
             h = m_settings.h;
-            ip.callback(x, y);
+            ip.callback(iter, x, y);
             break;
           case StepAction::Reject:
             break;
           case StepAction::StopSuccess:
             x = x_next;
             y = std::move(y_next);
-            ip.callback(x, y);
+            ip.callback(iter, x, y);
             return y;
             break;
           case StepAction::StopFailure:
-            ip.callback(x, y);
+            ip.callback(iter, x, y);
             return y;
         }
       }

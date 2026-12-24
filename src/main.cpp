@@ -41,8 +41,8 @@ void test_bfgs() {
   std::cout << "Initial f(x) : " << f(x0) << "\n\n";
 
   // Method — template-параметр optimize:
-  auto result =
-      opt.optimize<siz::BFGS<Vec>>(f, grad_f, x0, siz::callbacks::opt::print<Vec>());
+  auto result = opt.optimize<siz::BFGS<Vec>>(f, grad_f, x0,
+                                             siz::callbacks::opt::print<Vec>());
 
   std::cout << std::setprecision(6);
   std::cout << "Converged? : " << (result.converged ? "YES" : "NO") << "\n";
@@ -70,8 +70,36 @@ void test_bisection() {
   std::cout << "No root: " << nan_root << std::endl;  // Должно быть nan
 }
 
+void test_integrate() {
+  using Vec = Eigen::Vector2d;
+  siz::Integrator<siz::RK4<Vec>> integrator;
+
+  auto f = [&](double x, const Vec& y) {
+    Vec result;
+    double pos = y[0];
+    double vel = y[1];
+
+    result << vel, -pos;
+    return result;
+  };
+
+  Vec y0 = {1.0, 0.0};
+
+  siz::IntegrationPlan<Vec> ip(y0);
+  ip.callback = siz::callbacks::integ::print<Vec>();
+  ip.event_func = [](std::size_t iter, double t, const Vec& y) {
+    return (t - 1.0);
+  };
+  integrator.settings().h = 0.1;
+  integrator.integrate(f, ip);
+
+  return;
+}
+
 int main() {
-  test_bfgs();
+  // test_bfgs();
+
+  test_integrate();
 
   // test2();
   return 0;
