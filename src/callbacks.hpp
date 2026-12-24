@@ -1,5 +1,5 @@
 #include <vector>
-
+namespace siz {
 namespace callbacks::opt {
 
 /// @brief Returns a callback that prints progress to `os`.
@@ -29,7 +29,7 @@ auto print(std::ostream& os = std::cerr, int prec = 6) {
     }
 
     os << std::setw(W_ITER) << iter
-       << std::fixed << std::setprecision(prec)
+       << std::setprecision(prec)
        << std::setw(W_F)    << fx
        << std::setw(W_G)    << g.norm()
        << "  ";
@@ -66,3 +66,5 @@ auto compose(Callbacks&&... cbs) {
 }
 
 }  // namespace callbacks
+
+}  // namespace siz

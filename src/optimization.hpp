@@ -209,7 +209,7 @@ struct GradientDescent {
     Vector dX = -g;
     StepResult<Vector> result;
     if constexpr (LineSearch) {
-      result = line_search(f, x, dX, fx, dX.squaredNorm(), Real(1.0));
+      result = line_search(f, x, dX, fx, g.dot(dX), Real(1.0));
     } else {
       result.x = x + dX;
       result.fx = f(result.x);
@@ -244,6 +244,7 @@ struct BFGS {
     // If positive scalar product, reset to gradient
     if (g.dot(dX) >= 0) {
       dX = -g;
+      H = Mat::Identity();
     }
 
     // Perform Wolfe line search to find next point
@@ -302,9 +303,9 @@ struct OptimizationPlan {
   /// @brief Construct plan from any callable matching Callback signature.
   /// Accepts lambdas, function pointers, functors, std::function — anything
   /// invocable as (std::size_t, const Vec&, Real, const Vec&).
-  template <typename TCallback,
-            typename = std::enable_if_t<std::is_invocable_v<
-                TCallback&, std::size_t, const Vec&, Real, const Vec&>>>
+  template <typename TCallback>
+    requires std::invocable<TCallback&, std::size_t, const Vec&, Real,
+                            const Vec&>
   OptimizationPlan(TCallback&& cb, Objective obj = Objective::Minimize)
       : callback(std::forward<TCallback>(cb)), objective(obj) {}
 };
@@ -335,6 +336,12 @@ class Optimizer {
 
   /// @brief Optimize with a provided Method instance (state preserved).
   template <typename Method, typename TF, typename TGF>
+    requires requires(Method& m, TF& f, TGF& g) {
+      {
+        m.step(f, g, std::declval<const Vector&>(),
+               std::declval<const Vector&>(), Real{})
+      } -> std::same_as<StepResult<Vector>>;
+    }
   OptimizerResult<Vector> optimize(
       Method method, TF&& f, TGF&& grad_f, const Vector& x0,
       OptimizationPlan<Vector> plan = OptimizationPlan<Vector>()) {

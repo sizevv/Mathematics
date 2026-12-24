@@ -2,18 +2,18 @@
 #include <iostream>
 #include <tuple>
 
+#include "Eigen/Dense"
+#include "callbacks.hpp"
 #include "equations.h"
 #include "finite_derivatives.hpp"
 #include "ode_solver.h"
 #include "optimization.hpp"
 #include "state.hpp"
 #include "steppers.hpp"
-#include "callbacks.hpp"
-
 
 void test_bfgs() {
   std::cout << "=== Testing BFGS on Rosenbrock Function ===\n\n";
-  std::cout << std::scientific;
+  std::cout << std::defaultfloat;
 
   using Vec = Eigen::Vector2d;
 
@@ -41,10 +41,10 @@ void test_bfgs() {
   std::cout << "Initial f(x) : " << f(x0) << "\n\n";
 
   // Method — template-параметр optimize:
-  auto result = opt.optimize<siz::BFGS<Vec>>(
-      f, grad_f, x0, callbacks::opt::print<Vec>());
+  auto result =
+      opt.optimize<siz::BFGS<Vec>>(f, grad_f, x0, siz::callbacks::opt::print<Vec>());
 
-  std::cout << std::fixed << std::setprecision(6);
+  std::cout << std::setprecision(6);
   std::cout << "Converged? : " << (result.converged ? "YES" : "NO") << "\n";
   std::cout << "Iterations : " << result.iterations << "\n";
   std::cout << "Final point: x = " << result.X[0] << ", y = " << result.X[1]
