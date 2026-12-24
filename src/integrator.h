@@ -1,10 +1,8 @@
 #pragma once
 #include <algorithm>
-#include <cmath>
 #include <functional>
 #include <initializer_list>
 #include <stack>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -77,19 +75,13 @@ static std::stack<EventX<Vec>> create_event_stack(
   return result;
 }
 
-/// Parameters of fixed step integrator
 template <typename Real>
-struct FixedStepSettings {
-  Real h = Real(1e-3);             ///< Integration step
-  Real x_precision = Real(1e-10);  ///< Precision for x step size
-  Real y_precision = Real(1e-10);  ///< Precision for y discrepancy
-                                   ///< value depending on Precision mode
-  Real h_min = Real(
-      1e-15);  ///< Minimal step; if step becomes smaller StopFailure is called
-  PRECISION_MODE PRECISION_MODE = PRECISION_MODE::STEP;  ///< Precision mode
+struct EventSettings {
+  Real x_precision = Real(1e-10);
+  Real y_precision = Real(1e-10);
+  Real h_min       = Real(1e-15);
+  PRECISION_MODE precision_mode = PRECISION_MODE::STEP;
 };
-
-struct AdaptiveStepSettings;
 
 /// @brief Class for integration limits and events
 /// @tparam Vec Vector type (Eigen only)
@@ -109,144 +101,150 @@ struct IntegrationPlan {
   };  ///> Function to be called at each step
 
   std::stack<EventX<Vec>> x_events;  ///> Event stack in x-domain
-  bool finish_on_empty = true;  ///> When set to true, integration finishes if
+  bool finish_on_empty = false;  ///> When set to true, integration finishes if
                                 ///stack is empty or event_func signalized;
                                 /// otherwise only when event_func signalizes
 
   IntegrationPlan() = default;
-  IntegrationPlan(const Vec& Y0) : y0(Y0) {}
+  explicit IntegrationPlan(const Vec& Y0) : y0(Y0) {}
 };
 
 /// @brief Main integrator class
 /// @tparam Stepper Method of integration
-template <typename Stepper>
+template <typename Vec>
 class Integrator {
  public:
-  using Vector = typename Stepper::Vector;
-  using Real = typename Stepper::Real;
-  using Settings =
-      std::conditional_t<Stepper::is_adaptive, AdaptiveStepSettings,
-                         FixedStepSettings<Real>>;
-
+  using Real = typename Vec::RealScalar;
+  
   Integrator() = default;
-  explicit Integrator(Stepper stepper, Settings settings = {})
-      : m_stepper{std::move(stepper)}, m_settings{settings} {}
+  explicit Integrator(EventSettings<Real> ev)
+      : m_event_settings(std::move(ev)) {}
 
-  Stepper& stepper() { return m_stepper; }
-  const Stepper& stepper() const { return m_stepper; }
-  Settings& settings() { return m_settings; }
-  const Settings& settings() const { return m_settings; }
+  EventSettings<Real>&       settings()       { return m_event_settings; }
+  const EventSettings<Real>& settings() const { return m_event_settings; }
+
+
+  /// @brief Integrate with a fresh Stepper (default settings).
+  template <typename Stepper, typename F>
+  Vec integrate(F&& f, const IntegrationPlan<Vec>& ip) const {
+    Stepper stepper;
+    return integrate_impl(stepper, std::forward<F>(f), ip);
+  }
+
+  /// @brief Integrate with a fresh Stepper and step size.
+  template <typename Stepper, typename F>
+  Vec integrate(F&& f, const IntegrationPlan<Vec>& ip, Real h) const {
+    Stepper stepper(h);
+    return integrate_impl(stepper, std::forward<F>(f), ip);
+  }
+
+  /// @brief Integrate with a provided Stepper (state preserved).
+  template <typename Stepper, typename F>
+  Vec integrate(Stepper stepper, F&& f,
+                   const IntegrationPlan<Vec>& ip) const {
+    return integrate_impl(stepper, std::forward<F>(f), ip);
+  }
 
   /// @brief Main integration logic
   /// @tparam F Type of function that computes derivatives vector
   /// @param f Function to integrate
   /// @param ip IntegrationPlan object
   /// @return Final vector
-  template <typename F>
-  Vector integrate(F&& f, const IntegrationPlan<Vector>& ip) const {
-    std::stack<EventX<Vector>> x_events =
-        ip.x_events;  // copy event stack to avoid modifying integration plan
-    Vector y = ip.y0;
-    Real x = ip.x0;
-    // trigger all events prior to x0, if present
-    while (!x_events.empty() && x_events.top().x() <= x) {
-      x_events.top().trigger(x, y);
-      x_events.pop();
-      if (x_events.empty() && ip.finish_on_empty) {
-        ip.callback(0, x, y);
-        return y;
-      }
+  private:
+  template <typename Stepper, typename F>
+Vec integrate_impl(Stepper& stepper, F&& f,
+                      const IntegrationPlan<Vec>& ip) const {
+  std::stack<EventX<Vec>> x_events = ip.x_events;
+  Vec y = ip.y0;
+  Real x = ip.x0;
+
+  if (x_events.empty() && ip.finish_on_empty) {
+      ip.callback(0, x, y);
+      return y;
     }
-    // event function value to compare with
-    Real event_base = ip.event_func(0, x, y);
-
-    ip.callback(0, x, y);
-
-    if constexpr (!Stepper::is_adaptive) {
-      Real h = m_settings.h;
-
-      for (std::size_t iter = 0;; ++iter) {
-        bool hitting_time_event = false;
-
-        // check whether event is coming
-        if (!x_events.empty() && (x + h >= x_events.top().x())) {
-          h = x_events.top().x() - x;
-          hitting_time_event = true;
-        }
-
-        Real x_next = x + h;
-        Vector y_next = m_stepper.step(std::forward<F>(f), x, y, h);
-        Real event_next =
-            ip.event_func(iter, x_next, y_next);  // evaluate event function
-
-        StepAction action = StepAction::Accept;  // default
-
-        // if event is comming, it's prioritized; otherwise, check for event
-        // from function
-        bool event_triggered =
-            hitting_time_event ? false : (event_base * event_next <= 0);
-
-        if (event_triggered) {
-          if (m_settings.PRECISION_MODE == PRECISION_MODE::STEP) {
-            if (h < m_settings.x_precision) {
-              action = StepAction::StopSuccess;
-            } else {
-              action = StepAction::Reject;
-            }
-          } else if (m_settings.PRECISION_MODE == PRECISION_MODE::STATE) {
-            if (std::abs(event_next) < m_settings.y_precision) {
-              action = StepAction::StopSuccess;
-            } else {
-              action = StepAction::Reject;
-            }
-          }
-        }
-
-        if (action == StepAction::Reject) {
-          h = Real(h / 2);
-          if (h < m_settings.h_min) {
-            action = StepAction::StopFailure;
-          }
-        }
-
-        // action logic
-        switch (action) {
-          case StepAction::Accept:
-            x = x_next;
-            y = std::move(y_next);
-            if (hitting_time_event) {
-              x_events.top().trigger(x, y);
-              x_events.pop();
-              if (x_events.empty() && ip.finish_on_empty == true) {
-                ip.callback(iter, x, y);
-                return y;
-              }
-            }
-            h = m_settings.h;
-            ip.callback(iter, x, y);
-            break;
-          case StepAction::Reject:
-            break;
-          case StepAction::StopSuccess:
-            x = x_next;
-            y = std::move(y_next);
-            ip.callback(iter, x, y);
-            return y;
-            break;
-          case StepAction::StopFailure:
-            ip.callback(iter, x, y);
-            return y;
-        }
-      }
-
-    } else {
-      // адаптивный шаг
+  // trigger events that already happened before x0
+  while (!x_events.empty() && x_events.top().x() <= x) {
+    x_events.top().trigger(x, y);
+    x_events.pop();
+    if (x_events.empty() && ip.finish_on_empty) {
+      ip.callback(0, x, y);
+      return y;
     }
   }
 
- private:
-  Stepper m_stepper;
-  Settings m_settings;
+  Real event_base = ip.event_func(0, x, y);
+  ip.callback(0, x, y);
+
+  if constexpr (!Stepper::is_adaptive) {
+    Real h = stepper.h_step;                       // ← stepper.h, не m_settings.h
+
+    std::size_t accepted = 0;
+    for (;;) {     
+      bool hitting_time_event = false;
+
+      if (!x_events.empty() && (x + h >= x_events.top().x())) {
+        h = x_events.top().x() - x;
+        hitting_time_event = true;
+      }
+
+      Real x_next = x + h;
+      Vec y_next = stepper.step(f, x, y, h);   // ← f без std::forward
+      Real event_next = ip.event_func(accepted, x_next, y_next);
+
+      StepAction action = StepAction::Accept;
+      bool event_triggered =
+          hitting_time_event ? false : (event_base * event_next <= 0);
+
+      if (event_triggered) {
+        if (m_event_settings.precision_mode == PRECISION_MODE::STEP) {       // ← m_event_settings.
+          action = (h < m_event_settings.x_precision) ? StepAction::StopSuccess
+                                             : StepAction::Reject;
+        } else if (m_event_settings.precision_mode == PRECISION_MODE::STATE) {
+          action = (std::abs(event_next) < m_event_settings.y_precision)
+                       ? StepAction::StopSuccess
+                       : StepAction::Reject;
+        }
+      }
+
+      if (action == StepAction::Reject) {
+        h = Real(h / 2);
+        if (h < m_event_settings.h_min) action = StepAction::StopFailure;    // ← m_event_settings.h_min
+      }
+
+      switch (action) {
+        case StepAction::Accept:
+          x = x_next;
+          y = std::move(y_next);
+          if (hitting_time_event) {
+            x_events.top().trigger(x, y);
+            x_events.pop();
+            if (x_events.empty() && ip.finish_on_empty) {
+              ip.callback(accepted, x, y);
+              return y;
+            }
+          }
+          h = stepper.h_step;                       // ← сброс на stepper.h
+          ip.callback(++accepted, x, y);
+          break;
+        case StepAction::Reject:
+          break;
+        case StepAction::StopSuccess:
+          x = x_next;
+          y = std::move(y_next);
+          ip.callback(FINAL_ITER, x, y);
+          return y;
+        case StepAction::StopFailure:
+          ip.callback(accepted, x, y);
+          return y;
+      }
+    }
+
+  } else {
+    // адаптивный шаг
+  }
+}
+  static constexpr std::size_t FINAL_ITER = std::size_t(-1);
+  EventSettings<Real> m_event_settings;
 };
 
 };  // namespace siz

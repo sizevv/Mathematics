@@ -1,45 +1,49 @@
 #pragma once
 #include <type_traits>
 #include <utility>
+
 #include "integrator.h"
 
 namespace siz {
 
 /// @brief Wrapper for convenient integration
-/// @tparam Stepper Integration method
+/// @tparam Stepper Integration method (e.g. RK4<Vector>, Dopri5<Vector>)
 template <typename Stepper>
 class OdeSolver {
  public:
-  using Vector   = typename Stepper::Vector;
-  using Real     = typename Stepper::Real;
-  using Settings = std::conditional_t<Stepper::is_adaptive, 
-                                      AdaptiveStepSettings, 
-                                      FixedStepSettings<Real>>;
+  using Vector = typename Stepper::Vector;
+  using Real = typename Vector::RealScalar;
 
  private:
-  Integrator<Stepper> m_integrator;
+  Integrator<Vector> m_integrator;
   IntegrationPlan<Vector> m_plan;
+  Stepper m_stepper;
 
  public:
   OdeSolver() = default;
 
-  // Expose plan for configuration (mutable and const versions)
+  /// @brief Configure integration plan (x0, y0, events, callback)
   IntegrationPlan<Vector>& plan() { return m_plan; }
   const IntegrationPlan<Vector>& plan() const { return m_plan; }
 
-  // Expose settings for configuration
-  Settings& settings() { return m_integrator.settings(); }
-  const Settings& settings() const { return m_integrator.settings(); }
+  /// @brief Configure event/stopping settings (h_min, x/y_precision,
+  /// precision_mode)
+  EventSettings<Real>& settings() { return m_integrator.settings(); }
+  const EventSettings<Real>& settings() const {
+    return m_integrator.settings();
+  }
 
-  // Access to the stepper itself (e.g., for newton_opt in Implicit methods)
-  Stepper& stepper() { return m_integrator.stepper(); }
-  const Stepper& stepper() const { return m_integrator.stepper(); }
+  /// @brief Configure stepper-specific settings (h, rtol, atol, ...)
+  Stepper& stepper() { return m_stepper; }
+  const Stepper& stepper() const { return m_stepper; }
 
-  /// The main solve method
+  /// @brief Run integration with configured plan and stepper.
+  /// Stepper state (adaptive h) is preserved between solve() calls →
+  /// warm-start.
   template <typename F>
   Vector solve(F&& f) {
-    return m_integrator.integrate(std::forward<F>(f), m_plan);
+    return m_integrator.integrate(m_stepper, std::forward<F>(f), m_plan);
   }
 };
 
-} // namespace siz
+}  // namespace siz

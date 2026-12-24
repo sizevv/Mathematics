@@ -71,8 +71,9 @@ void test_bisection() {
 }
 
 void test_integrate() {
+  std::cout << std::defaultfloat;
   using Vec = Eigen::Vector2d;
-  siz::Integrator<siz::RK4<Vec>> integrator;
+  siz::Integrator<Vec> integrator;
 
   auto f = [&](double x, const Vec& y) {
     Vec result;
@@ -86,12 +87,11 @@ void test_integrate() {
   Vec y0 = {1.0, 0.0};
 
   siz::IntegrationPlan<Vec> ip(y0);
-  ip.callback = siz::callbacks::integ::print<Vec>();
+  ip.callback = siz::callbacks::integ::print<Vec>(std::cout, 11);
   ip.event_func = [](std::size_t iter, double t, const Vec& y) {
     return (t - 1.0);
   };
-  integrator.settings().h = 0.1;
-  integrator.integrate(f, ip);
+  integrator.integrate<siz::RK4<Vec>>(f, ip, 0.1);
 
   return;
 }

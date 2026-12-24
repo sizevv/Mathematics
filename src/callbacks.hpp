@@ -1,4 +1,8 @@
+#pragma once
+
 #include <vector>
+#include <string>
+
 namespace siz {
 
 namespace callbacks {
@@ -19,7 +23,7 @@ namespace callbacks::opt {
 template <typename Vec>
 auto print(std::ostream& os = std::cout, int prec = 6) {
   using Real = typename Vec::RealScalar;
-  constexpr int W_ITER = 6;
+  constexpr int W_ITER = 8;
   constexpr int W_F = 14;
   constexpr int W_G = 14;
   constexpr int W_X = 12;
@@ -74,7 +78,7 @@ namespace callbacks::integ {
 template <typename Vec>
 auto print(std::ostream& os = std::cout, int prec = 6) {
   using Real = typename Vec::RealScalar;
-  constexpr int W_ITER = 6;
+  constexpr int W_ITER = 8;
   constexpr int W_X = 14;
   constexpr int W_FX = 14;
 
@@ -91,7 +95,15 @@ auto print(std::ostream& os = std::cout, int prec = 6) {
       os << '\n';
     }
 
-    os << std::setw(W_ITER) << iter << std::setprecision(prec) << std::setw(W_X)
+    std::string iter_string;
+    static constexpr std::size_t FINAL_ITER = std::size_t(-1);
+    if(iter == FINAL_ITER){
+      iter_string = "FINAL";
+    }else{
+      iter_string = std::to_string(iter);
+    }
+
+    os << std::setw(W_ITER) << iter_string << std::setprecision(prec) << std::setw(W_X)
        << x << "  ";
     for (Eigen::Index i = 0; i < fx.size(); ++i) {
       if (i > 0) os << ' ';
