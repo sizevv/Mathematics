@@ -298,50 +298,61 @@ struct OptimizationPlan {
   Objective objective;  ///< Optimization direction
 
   OptimizationPlan(Objective obj = Objective::Minimize) : objective(obj) {}
-  OptimizationPlan(Callback cb, Objective obj = Objective::Minimize)
-      : callback(cb), objective(obj) {}
+
+  /// @brief Construct plan from any callable matching Callback signature.
+  /// Accepts lambdas, function pointers, functors, std::function — anything
+  /// invocable as (std::size_t, const Vec&, Real, const Vec&).
+  template <typename TCallback,
+            typename = std::enable_if_t<std::is_invocable_v<
+                TCallback&, std::size_t, const Vec&, Real, const Vec&>>>
+  OptimizationPlan(TCallback&& cb, Objective obj = Objective::Minimize)
+      : callback(std::forward<TCallback>(cb)), objective(obj) {}
 };
 
 /// @brief Optimization class
 /// @tparam Method Method of optimization (policy class)
-template <typename Method>
+template <typename Vector>
 class Optimizer {
  public:
-  using Vector = typename Method::Vector;
   using Real = typename Vector::RealScalar;
   using Options = OptimizerOptions<Vector>;
 
- private:
-  Method m_method;
-  Options m_options;
+  explicit Optimizer(Options opt = {}) : m_options(std::move(opt)) {}
 
- public:
-  Optimizer() = default;
-  explicit Optimizer(Method method, Options opt = {})
-      : m_method(std::move(method)), m_options(opt) {}
-
-  Method& method() { return m_method; }
   Options& options() { return m_options; }
 
-  /// @brief Optimizes given function
-  /// @tparam TF  Callable F(const Vector&) -> Real
-  /// @tparam TGF Callable grad_F(const Vector&) -> Vector
-  /// @param f      Objective function
-  /// @param grad_f Gradient of f
-  /// @param x0     Starting point
-  /// @param op     Plan: objective direction + per-step callback
-  /// @return Result structure
-  template <typename TF, typename TGF>
+  /// @brief Optimize with a fresh Method instance (state reset).
+  template <typename Method, typename TF, typename TGF>
+    requires std::invocable<TF&, const Vector&> &&
+             std::invocable<TGF&, const Vector&>
   OptimizerResult<Vector> optimize(
       TF&& f, TGF&& grad_f, const Vector& x0,
-      OptimizationPlan<Vector> op = OptimizationPlan<Vector>()) {
-    Real sign = (op.objective == Objective::Minimize) ? Real(1.0) : Real(-1.0);
+      OptimizationPlan<Vector> plan = OptimizationPlan<Vector>()) {
+    Method method;
+    return optimize_impl(method, std::forward<TF>(f), std::forward<TGF>(grad_f),
+                         x0, std::move(plan));
+  }
+
+  /// @brief Optimize with a provided Method instance (state preserved).
+  template <typename Method, typename TF, typename TGF>
+  OptimizerResult<Vector> optimize(
+      Method method, TF&& f, TGF&& grad_f, const Vector& x0,
+      OptimizationPlan<Vector> plan = OptimizationPlan<Vector>()) {
+    return optimize_impl(method, std::forward<TF>(f), std::forward<TGF>(grad_f),
+                         x0, std::move(plan));
+  }
+
+ private:
+  template <typename Method, typename TF, typename TGF>
+  OptimizerResult<Vector> optimize_impl(Method& method, TF&& f, TGF&& grad_f,
+                                        const Vector& x0,
+                                        OptimizationPlan<Vector> plan) {
+    Real sign = (plan.objective == Objective::Minimize) ? Real(1) : Real(-1);
     auto f_eff = [&](const Vector& x) -> Real { return sign * f(x); };
     auto grad_f_eff = [&](const Vector& x) -> Vector {
       return sign * grad_f(x);
     };
 
-    // Initialization
     Vector x = x0;
     Real fx = f_eff(x);
     Vector g = grad_f_eff(x);
@@ -349,11 +360,9 @@ class Optimizer {
     Real g0_norm = g_norm;
 
     OptimizerResult<Vector> result(x);
-
-    op.callback(std::size_t(0), x, sign * fx, sign * g);
+    plan.callback(0, x, sign * fx, sign * g);
 
     for (std::size_t iter = 0; iter < m_options.max_iter; ++iter) {
-      // Check if result converged with given tolerance
       if (g_norm <= m_options.atol + m_options.rtol * g0_norm) {
         result.X = x;
         result.converged = true;
@@ -362,35 +371,23 @@ class Optimizer {
         return result;
       }
 
-      // Find next point
-      StepResult<Vector> step_res = m_method.step(f_eff, grad_f_eff, x, g, fx);
+      StepResult<Vector> step_res = method.step(f_eff, grad_f_eff, x, g, fx);
 
-      // Update
       x = std::move(step_res.x);
       fx = step_res.fx;
       g = std::move(step_res.g);
       g_norm = g.norm();
 
-      op.callback(iter + 1, x, sign * fx, sign * g);
+      plan.callback(iter + 1, x, sign * fx, sign * g);
     }
 
-    // Finalize
     result.X = std::move(x);
     result.iterations = m_options.max_iter;
     result.f_val = sign * fx;
     return result;
   }
 
-  template <typename TF, typename TGF>
-  OptimizerResult<Vector> optimize(TF&& f, TGF&& grad_f, const Vector& x0,
-                                   Objective objective) {
-    return optimize(f, grad_f, x0, OptimizationPlan<Vector>(objective));
-  }
-
-  template <typename TF, typename TGF>
-  OptimizerResult<Vector> optimize(TF&& f, TGF&& grad_f, const Vector& x0, std::function<void(std::size_t, const Vector&, Real, const Vector&)> callback, Objective objective = Objective::Minimize) {
-    return optimize(f, grad_f, x0, OptimizationPlan<Vector>(callback, objective));
-  }
+  Options m_options;
 };
 
 }  // namespace siz
