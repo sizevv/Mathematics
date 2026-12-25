@@ -2,10 +2,10 @@
 #include <algorithm>
 #include <utility>
 
-#include "equations.h"
+#include "equations.hpp"
 
 namespace siz {
-  
+
 /// @brief Simple Euler method
 /// @tparam Vec Vector type
 template <typename Vec>
@@ -49,7 +49,7 @@ struct RK2 {
 };
 
 /// @brief RK4 Method
-/// @tparam Vec Vector type 
+/// @tparam Vec Vector type
 template <typename Vec>
 struct RK4 {
  public:

@@ -2,7 +2,7 @@
 #include <type_traits>
 #include <utility>
 
-#include "integrator.h"
+#include "integrator.hpp"
 
 namespace siz {
 

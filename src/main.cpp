@@ -4,9 +4,9 @@
 
 #include "Eigen/Dense"
 #include "callbacks.hpp"
-#include "equations.h"
+#include "equations.hpp"
 #include "finite_derivatives.hpp"
-#include "ode_solver.h"
+#include "ode_solver.hpp"
 #include "optimization.hpp"
 #include "state.hpp"
 #include "steppers.hpp"
@@ -423,8 +423,8 @@ void test_all_steppers() {
   using Real = double;
 
   auto f = [](Real, const Vec& y) -> Vec {
-  return Vec{-100.0 * y[0], -y[1]};  // eigenvalue -100
-};
+    return Vec{-100.0 * y[0], -y[1]};  // eigenvalue -100
+  };
 
   const Vec y0{1.0, 0.0};
   const Vec expected{std::cos(1.0), -std::sin(1.0)};
