@@ -8,8 +8,66 @@
 #include "finite_derivatives.hpp"
 #include "ode_solver.hpp"
 #include "optimization.hpp"
+#include "polynomial.hpp"
 #include "state.hpp"
 #include "steppers.hpp"
+
+void demo_polynomial() {
+  using siz::LinearPolynomial;
+  using siz::Polynomial;
+  using siz::print;
+
+  // 1. Фиксированные полиномы (LinearPolynomial = Polynomial<1>)
+  LinearPolynomial f1(2.0, 3.0);   // 2 + 3x
+  LinearPolynomial f2(1.0, -4.0);  // 1 - 4x
+
+  std::cout << "=== Fixed Order ===\n";
+  std::cout << "f1 = ";
+  print(f1);
+  std::cout << '\n';
+  std::cout << "f2 = ";
+  print(f2);
+  std::cout << '\n';
+
+  std::cout << "f1 + f2 = ";
+  print(f1 + f2);
+  std::cout << '\n';
+  std::cout << "f1 - f2 = ";
+  print(f1 - f2);
+  std::cout << '\n';
+  std::cout << "f1 * f2 = ";
+  print(f1 * f2);
+  std::cout << '\n';  // Получится Polynomial<2>
+  std::cout << "2.5 * f1 = ";
+  print(2.5 * f1);
+  std::cout << "\n\n";
+
+  // 2. Динамические полиномы разной степени
+  Polynomial<> p1{1.0, -1.0};            // 1 - x
+  Polynomial<> p2{2.0, 0.0, 3.0, -1.0};  // 2 + 3x^2 - x^3
+
+  std::cout << "=== Dynamic Order ===\n";
+  std::cout << "p1 = ";
+  print(p1);
+  std::cout << '\n';
+  std::cout << "p2 = ";
+  print(p2);
+  std::cout << '\n';
+
+  std::cout << "p1 + p2 = ";
+  print(p1 + p2);
+  std::cout << '\n';
+  std::cout << "p1 * p2 = ";
+  print(p1 * p2);
+  std::cout << '\n';
+
+  // 3. Смешанное умножение (фиксированный * динамический) и другая переменная
+  auto mixed = f1 * p2;
+  std::cout << "f1 * p2 (var t) = ";
+  print(mixed, std::cout, "t");
+  std::cout << "\n";
+  std::cout << "Value at t = 2: " << mixed(2.0) << '\n';
+}
 
 void test_bfgs() {
   std::cout << "=== Testing BFGS on Rosenbrock Function ===\n\n";
@@ -650,7 +708,8 @@ int main() {
   // test2();
 
   // test_mega_ai();
+  demo_polynomial();
 
-  test_all_steppers();
+  // test_all_steppers();
   return 0;
 }

@@ -1,9 +1,13 @@
 #pragma once
 
 #include <cmath>
+#include <initializer_list>
 #include <iostream>
 #include <ostream>
+#include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
 
 #include "Eigen/Dense"
 
@@ -93,7 +97,12 @@ class Polynomial {
    */
   Polynomial(std::initializer_list<double> coefs) {
     if constexpr (Order == Eigen::Dynamic) {
-      _c = (coefs.size() == 0) ? VectorType::Zero(1) : VectorType(coefs);
+      if (coefs.size() == 0) {
+        _c = VectorType::Zero(1);
+      } else {
+        _c = Eigen::Map<const VectorType>(
+            coefs.begin(), static_cast<Eigen::Index>(coefs.size()));
+      }
     } else {
       if (static_cast<int>(coefs.size()) > Order + 1) {
         throw std::invalid_argument(
@@ -181,19 +190,23 @@ class Polynomial {
 
   Polynomial operator-() const { return Polynomial(-_c); }
   Polynomial& operator+=(const Polynomial& rhs) {
-    if (rhs._c.size() > _c.size()) {
-      Eigen::Index old_size = _c.size();
-      _c.conservativeResize(rhs._c.size());
-      _c.tail(rhs._coeffs.size() - old_size).setZero();
+    if constexpr (Order == Eigen::Dynamic) {
+      if (rhs._c.size() > _c.size()) {
+        Eigen::Index old_size = _c.size();
+        _c.conservativeResize(rhs._c.size());
+        _c.tail(rhs._c.size() - old_size).setZero();
+      }
     }
-    _c.head(rhs._c.size()) += rhs._coeffs;
+    _c.head(rhs._c.size()) += rhs._c;
     return *this;
   }
   Polynomial& operator-=(const Polynomial& rhs) {
-    if (rhs._c.size() > _c.size()) {
-      Eigen::Index old_size = _c.size();
-      _c.conservativeResize(rhs._c.size());
-      _c.tail(rhs._c.size() - old_size).setZero();
+    if constexpr (Order == Eigen::Dynamic) {
+      if (rhs._c.size() > _c.size()) {
+        Eigen::Index old_size = _c.size();
+        _c.conservativeResize(rhs._c.size());
+        _c.tail(rhs._c.size() - old_size).setZero();
+      }
     }
     _c.head(rhs._c.size()) -= rhs._c;
     return *this;
@@ -209,31 +222,39 @@ class Polynomial {
     return lhs;
   }
 
-  friend Polynomial operator*(const Polynomial& lhs, const Polynomial& rhs) {
-    if (lhs._coeffs.size() == 0 || rhs._coeffs.size() == 0) {
-      return Polynomial{};
-    }
+  template <int OtherOrder>
+  friend auto operator*(const Polynomial<Order>& lhs,
+                        const Polynomial<OtherOrder>& rhs) {
+    constexpr int ResOrder =
+        (Order == Eigen::Dynamic || OtherOrder == Eigen::Dynamic)
+            ? Eigen::Dynamic
+            : (Order + OtherOrder);
 
-    const Eigen::Index n = lhs._coeffs.size();
-    const Eigen::Index m = rhs._coeffs.size();
-    Eigen::VectorXd res = Eigen::VectorXd::Zero(n + m - 1);
+    using ResPoly = Polynomial<ResOrder>;
+    using ResVec = typename ResPoly::VectorType;
+
+    const Eigen::Index n = lhs.as_vector().size();
+    const Eigen::Index m = rhs.as_vector().size();
+    ResVec res = ResVec::Zero(n + m - 1);
 
     for (Eigen::Index i = 0; i < n; ++i) {
-      res.segment(i, m) += lhs._coeffs[i] * rhs._coeffs;
+      res.segment(i, m) += lhs[static_cast<int>(i)] * rhs.as_vector();
     }
 
-    return Polynomial(std::move(res));
+    return ResPoly(std::move(res));
   }
 
   // Compound polynomial multiplication: p1 *= p2
-  Polynomial& operator*=(const Polynomial& rhs) {
+  Polynomial& operator*=(const Polynomial& rhs)
+    requires(Order == Eigen::Dynamic || Order == 0)
+  {
     *this = *this * rhs;
     return *this;
   }
 
   // Scalar multiplication: p *= s
   Polynomial& operator*=(double scalar) {
-    _coeffs *= scalar;
+    _c *= scalar;
     return *this;
   }
 
