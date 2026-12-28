@@ -1,8 +1,6 @@
 #pragma once
 
-#include <cmath>
 #include <concepts>
-#include <functional>
 #include <limits>
 #include <ostream>
 #include <stdexcept>
