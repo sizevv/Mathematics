@@ -6,11 +6,42 @@
 #include "callbacks.hpp"
 #include "equations.hpp"
 #include "finite_derivatives.hpp"
+#include "interpolation.hpp"
 #include "ode_solver.hpp"
 #include "optimization.hpp"
 #include "polynomial.hpp"
 #include "state.hpp"
 #include "steppers.hpp"
+
+void test_bar_lagrange() {
+  struct Point {
+    double x;
+    double y;
+  };
+
+  // Эталонный полином: f(x) = x^2 - 2x + 3
+  auto f = [](double x) { return x * x - 2.0 * x + 3.0; };
+
+  std::vector<Point> pts = {{0.0, f(0.0)}, {1.0, f(1.0)}, {3.0, f(3.0)}};
+  siz::BarLagrange interp(pts);
+
+  std::cout << std::fixed << std::setprecision(4);
+  std::cout << "=== 1. Basic interpolation (3 points) ===\n";
+  for (double x : {0.0, 0.5, 2.0, 3.0}) {
+    std::cout << "x = " << x << " -> interp = " << interp(x)
+              << " (exact = " << f(x) << ")\n";
+  }
+
+  std::cout << "\n=== 2. Adding point x = 4.0 ===\n";
+  interp.add_point(4.0, f(4.0));
+  std::cout << "size = " << interp.size() << ", interp(2.5) = " << interp(2.5)
+            << " (exact = " << f(2.5) << ")\n";
+
+  std::cout << "\n=== 3. Removing point id = 1 (x = 1.0) ===\n";
+  interp.remove_point(1);
+  std::cout << "size = " << interp.size() << ", interp(2.5) = " << interp(2.5)
+            << " (exact = " << f(2.5) << ")\n";
+}
 
 void demo_polynomial() {
   using siz::LinearPolynomial;
@@ -708,8 +739,8 @@ int main() {
   // test2();
 
   // test_mega_ai();
-  demo_polynomial();
-
+  // demo_polynomial();
+  test_bar_lagrange();
   // test_all_steppers();
   return 0;
 }

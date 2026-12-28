@@ -137,6 +137,7 @@ class BarLagrange {
   std::vector<double> _w;
   std::vector<Node> _points;
   double _c = 1.0;
+  std::size_t _edits = 0;
 
   // Extracts (x, y) automatically from struct, pair/tuple, or indexable
   // vector/array
@@ -180,7 +181,17 @@ class BarLagrange {
     build();
   }
 
+  std::size_t size() const noexcept { return _w.size(); }
+  bool empty() const noexcept { return _points.empty(); }
+  void clear() noexcept {
+    _w.clear();
+    _points.clear();
+    _edits = 0;
+    _c = 1.0;
+  }
+
   void build() {
+    _edits = 0;
     _w.resize(_points.size());
     if (_points.empty()) {
       _c = 1.0;
@@ -190,7 +201,7 @@ class BarLagrange {
     double span = max_it->x - min_it->x;
     _c = (span > 0) ? 4.0 / span : 1.0;
 
-    for (int j = 0; j < _w.size(); ++j) {
+    for (std::size_t j = 0; j < _w.size(); ++j) {
       double prod = 1.0;
       for (int k = 0; k < _w.size(); ++k) {
         if (k != j) {
@@ -207,7 +218,7 @@ class BarLagrange {
     }
     double num = 0.0;
     double den = 0.0;
-    for (int j = 0; j < _points.size(); ++j) {
+    for (std::size_t j = 0; j < _points.size(); ++j) {
       double diff = x - _points[j].x;
       if (diff == 0.0) {
         return _points[j].y;
@@ -217,6 +228,67 @@ class BarLagrange {
       den += coef;
     }
     return num / den;
+  }
+
+  template <typename P>
+    requires is_Point2D<P>
+  void add_point(const P& p) {
+    Node node = to_node(p);
+
+    for (auto& pt : _points) {
+      if (pt.x == node.x) {
+        pt.y = node.y;
+        return;
+      }
+    }
+
+    if (_points.size() < 2) {
+      _points.push_back(node);
+      build();
+      return;
+    }
+
+    double w_new_inv = 1.0;
+    for (std::size_t j = 0; j < _points.size(); ++j) {
+      double diff = (_points[j].x - node.x) * _c;
+      _w[j] /= diff;
+      w_new_inv *= -diff;  // (-diff) == (node.x - _points[j].x) * _c
+    }
+
+    _points.push_back(node);
+    _w.push_back(1.0 / w_new_inv);
+    track_mutation();
+  }
+
+  void add_point(double x, double y) { add_point(Node{x, y}); }
+
+  void remove_point(std::size_t idx) {
+    if (idx >= _points.size()) {
+      throw std::out_of_range("Point index out of range");
+    }
+
+    double x_rem = _points[idx].x;
+    for (std::size_t j = 0; j < _points.size(); ++j) {
+      if (j != idx) {
+        _w[j] *= (_points[j].x - x_rem) * _c;
+      }
+    }
+
+    _points.erase(_points.begin() + static_cast<std::ptrdiff_t>(idx));
+    _w.erase(_w.begin() + static_cast<std::ptrdiff_t>(idx));
+
+    if (_points.size() < 2) {
+      _c = 1.0;
+    }
+    track_mutation();
+  }
+
+ private:
+  void track_mutation() {
+    if (++_edits >= 128) {
+      _edits = 0;
+      build();  // Раз в 128 правок освежаем _c и веса без дрейфа точности
+    }
   }
 };
 
