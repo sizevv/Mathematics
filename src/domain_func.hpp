@@ -49,4 +49,13 @@ class DomainFunc {
 
   [[nodiscard]] TF eval_unchecked(TX x) const { return _func(x); }
 };
+
+template <std::floating_point TX, typename F>
+DomainFunc(Interval<TX>, F)
+    -> DomainFunc<std::invoke_result_t<const F&, TX>, TX, F>;
+
+template <std::floating_point TX, typename F>
+DomainFunc(TX, TX, F)
+    -> DomainFunc<std::invoke_result_t<const F&, TX>, TX, F>;
+    
 }  // namespace siz

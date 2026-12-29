@@ -10,6 +10,7 @@
 
 #include "Eigen/Dense"
 #include "polynomial.hpp"
+#include "piecewise.hpp"
 
 namespace siz {
 
