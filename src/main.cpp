@@ -751,6 +751,11 @@ int main() {
   // demo_polynomial();
   // test_bar_lagrange();
   // test_all_steppers();
-  test_piecewise_lerp();
+  //test_piecewise_lerp();
+
+  siz::Polynomial<6> p(1, -3, 1, 5, -2, -4, 4);
+  
+  std::cout << p << '\n' << p.derivative() << '\n';
+
   return 0;
 }

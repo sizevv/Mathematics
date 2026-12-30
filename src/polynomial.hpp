@@ -1,11 +1,11 @@
 #pragma once
 
-#include <cmath>
 #include <initializer_list>
 #include <iostream>
 #include <ostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -31,6 +31,12 @@ template <int Order = Eigen::Dynamic>
 class Polynomial {
   static_assert(Order == Eigen::Dynamic || Order >= 0,
                 "Polynomial order must be non-negative or Eigen::Dynamic");
+
+ private:
+  struct Formatted {
+    const Polynomial& p;
+    std::string_view var;
+  };
 
  public:
   /// Number of coefficients.
@@ -268,34 +274,59 @@ class Polynomial {
     rhs *= scalar;
     return rhs;
   }
+
+  auto derivative() const {
+    constexpr int NewOrder = (Order == Eigen::Dynamic)
+                                 ? Eigen::Dynamic
+                                 : (Order == 0 ? 0 : Order - 1);
+
+    const int cur_order = order();
+    if (cur_order <= 0) return Polynomial<NewOrder>{};
+
+    Eigen::Matrix<
+        double, (NewOrder == Eigen::Dynamic ? Eigen::Dynamic : NewOrder + 1), 1>
+        deriv_coeffs(cur_order);
+
+    for (int i = 1; i <= cur_order; ++i) {
+      deriv_coeffs[i - 1] = i * _c[i];
+    }
+
+    return Polynomial<NewOrder>(std::move(deriv_coeffs));
+  }
+
+  Formatted with_var(std::string_view var) const { return {*this, var}; }
+
+  friend std::ostream& operator<<(std::ostream& os, const Formatted& f) {
+    bool first = true;
+    if (!(f.p.order() > 0 && f.p[0] == 0)) {
+      os << f.p[0];
+      first = false;
+    }
+    for (int i = 1; i <= f.p.order(); ++i) {
+      if (f.p[i] == 0) continue;
+      if (first) {
+        if (f.p[i] < 0) os << '-';
+        first = false;
+      } else {
+        os << ' ' << (f.p[i] > 0 ? '+' : '-') << ' ';
+      }
+      double num = std::abs(f.p[i]);
+      if (num != 1) os << num;
+      os << f.var;
+      if (i > 1) {
+        os << '^' << i;
+      }
+    }
+    if (first) os << 0;
+    return os;
+  }
+
+  // Стандартный оператор для вывода с "x" по умолчанию
+  friend std::ostream& operator<<(std::ostream& os, const Polynomial& p) {
+    return os << p.with_var("x");
+  }
 };
 
 using LinearPolynomial = Polynomial<1>;
-
-template <int Order = Eigen::Dynamic>
-void print(const Polynomial<Order>& p, std::ostream& os = std::cout,
-           const std::string& var = "x") {
-  bool first = true;
-  if (!(p.order() > 0 && p[0] == 0)) {
-    os << p[0];
-    first = false;
-  }
-  for (int i = 1; i <= p.order(); ++i) {
-    if (p[i] == 0) continue;
-    if (first) {
-      if (p[i] < 0) os << '-';
-      first = false;
-    } else {
-      os << ' ' << (p[i] > 0 ? '+' : '-') << ' ';
-    }
-    double num = std::abs(p[i]);
-    if (num != 1) os << num;
-    os << var;
-    if (i > 1) {
-      os << '^' << i;
-    }
-  }
-  if (first) os << 0;
-}
 
 }  // namespace siz
