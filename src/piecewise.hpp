@@ -4,6 +4,7 @@
 #include <concepts>
 #include <functional>
 #include <iterator>
+#include <limits>
 
 namespace siz {
 template <typename TF = double, std::floating_point TX = double,
@@ -51,6 +52,33 @@ class Piecewise {
   }
 
  public:
+  Piecewise() noexcept = default;
+
+  Piecewise(std::initializer_list<PieceType> pieces) {
+    _pieces.reserve(pieces.size());
+    for (const auto& p : pieces) {
+      add(p);
+    }
+  }
+
+  template <std::ranges::input_range R>
+    requires std::convertible_to<std::ranges::range_reference_t<R>, PieceType>
+  explicit Piecewise(R&& pieces) {
+    if constexpr (std::ranges::sized_range<R>) {
+      _pieces.reserve(std::ranges::size(pieces));
+    }
+    for (auto&& p : pieces) {
+      add(std::forward<decltype(p)>(p));
+    }
+  }
+
+  [[nodiscard]] std::size_t size() const noexcept { return _pieces.size(); }
+  [[nodiscard]] bool empty() const noexcept { return _pieces.empty(); }
+  void clear() noexcept { _pieces.clear(); }
+  [[nodiscard]] const std::vector<PieceType>& pieces() const noexcept {
+    return _pieces;
+  }
+
   void add(PieceType piece) {
     auto it = std::ranges::lower_bound(
         _pieces, piece.domain().left(), {},
@@ -83,7 +111,7 @@ class Piecewise {
     }
     auto it = find_piece(x);
     if (it == _pieces.end()) {
-      throw std::out_of_range("x is outside piecewise function domain");
+      return std::numeric_limits<TF>::quiet_NaN();
     }
     return it->eval_unchecked(x);
   }

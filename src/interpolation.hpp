@@ -6,11 +6,14 @@
 #include <ranges>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "Eigen/Dense"
-#include "polynomial.hpp"
+#include "domain_func.hpp"
+#include "interval.hpp"
 #include "piecewise.hpp"
+#include "polynomial.hpp"
 
 namespace siz {
 
@@ -28,19 +31,6 @@ constexpr Vec linterpolate(T0 x0, const Vec& y0, T1 x1, const Vec& y1, Tx x) {
              (static_cast<Scalar>(x1) - static_cast<Scalar>(x0));
   return linterpolate(y0, y1, t);
 }
-
-/*class LinearPolynomial {
- private:
-  std::array<double, 2> _c{};
-
- public:
-  static constexpr int order = 1;
-  constexpr LinearPolynomial() = default;
-  constexpr LinearPolynomial(double c0, double c1) : _c{c0, c1} {}
-  constexpr double operator()(double x) const { return _c[0] + _c[1] * x; }
-  constexpr double operator[](int i) const { return _c[i]; }
-  constexpr double& operator[](int i) { return _c[i]; }
-};*/
 
 namespace detail {
 
@@ -292,5 +282,89 @@ class BarLagrange {
     }
   }
 };
+
+enum class Extrapolation { None, Linear, Clamp };
+
+inline LinearPolynomial make_linterpolate(double x0, double y0, double x1,
+                                          double y1) {
+  if (x1 == x0) {
+    throw std::invalid_argument(
+        "Duplicate x coordinates in linear interpolation");
+  }
+  double slope = (y1 - y0) / (x1 - x0);
+  double intercept = y0 - slope * x0;
+  return LinearPolynomial(intercept, slope);
+}
+
+template <std::ranges::input_range R>
+auto make_piecewise_linear(R&& raw_points,
+                           Extrapolation left_extrap = Extrapolation::None,
+                           Extrapolation right_extrap = Extrapolation::None) {
+  std::vector<std::pair<double, double>> points;
+  if constexpr (std::ranges::sized_range<R>) {
+    points.reserve(std::ranges::size(raw_points));
+  }
+  for (auto&& p : raw_points) {
+    points.emplace_back(p.first, p.second);
+  }
+
+  if (points.size() < 2) {
+    throw std::invalid_argument(
+        "Need at least 2 points for linear interpolation");
+  }
+
+  std::ranges::sort(points, {}, &std::pair<double, double>::first);
+
+  for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+    if (points[i].first == points[i + 1].first) {
+      throw std::invalid_argument("Points must have distinct x coordinates");
+    }
+  }
+
+  Piecewise<double, double, LinearPolynomial> pw;
+
+  for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+    const bool is_first = (i == 0);
+    const bool is_last = (i + 2 == points.size());
+
+    LinearPolynomial lp =
+        make_linterpolate(points[i].first, points[i].second,
+                          points[i + 1].first, points[i + 1].second);
+
+    const bool extend_left = is_first && (left_extrap == Extrapolation::Linear);
+    const bool extend_right =
+        is_last && (right_extrap == Extrapolation::Linear);
+
+    const double left =
+        extend_left ? Interval<double>::neg_inf : points[i].first;
+    const double right =
+        extend_right ? Interval<double>::pos_inf : points[i + 1].first;
+    const bool right_closed = is_last && !extend_right;
+
+    pw.add(Interval<double>(left, right, !extend_left, right_closed), lp);
+  }
+
+  if (left_extrap == Extrapolation::Clamp) {
+    pw.add(Interval<double>(Interval<double>::neg_inf, points.front().first,
+                            false, false),
+           LinearPolynomial(points.front().second, 0.0));
+  }
+  if (right_extrap == Extrapolation::Clamp) {
+    pw.add(Interval<double>(points.back().first, Interval<double>::pos_inf,
+                            false, false),
+           LinearPolynomial(points.back().second, 0.0));
+  }
+
+  return pw;
+}
+
+inline auto make_piecewise_linear(
+    std::initializer_list<std::pair<double, double>> raw_points,
+    Extrapolation left_extrap = Extrapolation::None,
+    Extrapolation right_extrap = Extrapolation::None) {
+  return make_piecewise_linear(
+      std::span<const std::pair<double, double>>(raw_points), left_extrap,
+      right_extrap);
+}
 
 }  // namespace siz

@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <functional>
+#include <limits>
 
 #include "interval.hpp"
 
@@ -42,7 +43,7 @@ class DomainFunc {
 
   [[nodiscard]] TF operator()(TX x) const {
     if (!_domain.contains(x)) {
-      throw std::out_of_range("x is outside function domain");
+      return std::numeric_limits<TF>::quiet_NaN();
     }
     return _func(x);
   }
@@ -55,7 +56,6 @@ DomainFunc(Interval<TX>, F)
     -> DomainFunc<std::invoke_result_t<const F&, TX>, TX, F>;
 
 template <std::floating_point TX, typename F>
-DomainFunc(TX, TX, F)
-    -> DomainFunc<std::invoke_result_t<const F&, TX>, TX, F>;
-    
+DomainFunc(TX, TX, F) -> DomainFunc<std::invoke_result_t<const F&, TX>, TX, F>;
+
 }  // namespace siz

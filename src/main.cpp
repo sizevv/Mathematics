@@ -731,6 +731,15 @@ void test_all_steppers() {
   std::cout << "═══════════════════════════════════════════════════════════\n";
 }
 
+void test_piecewise_lerp() {
+  auto pw = siz::make_piecewise_linear({{0.0, 1.0}, {1.0, 0.0}, {2.0, 1.0}},
+                                       siz::Extrapolation::Linear,
+                                       siz::Extrapolation::Clamp);
+  for (int i = 0; i < 9; ++i) {
+    std::cout << "x = " << -1 + i * 0.5 << ", y = " << pw(-1 + i * 0.5) << '\n';
+  }
+}
+
 int main() {
   // test_bfgs();
 
@@ -740,7 +749,8 @@ int main() {
 
   // test_mega_ai();
   // demo_polynomial();
-  test_bar_lagrange();
+  // test_bar_lagrange();
   // test_all_steppers();
+  test_piecewise_lerp();
   return 0;
 }
