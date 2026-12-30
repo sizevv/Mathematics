@@ -8,6 +8,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <sstream>
 
 #include "Eigen/Dense"
 
@@ -173,6 +174,8 @@ class Polynomial {
     return sum;
   }
 
+  double shift_at(double x0, double x) { return (*this)(x - x0); }
+
   /**
    * @brief Accesses the coefficient for term \f$ x^i \f$ (read-only).
    * @param i Degree index (`0 <= i <= order()`).
@@ -294,6 +297,28 @@ class Polynomial {
     return Polynomial<NewOrder>(std::move(deriv_coeffs));
   }
 
+  [[nodiscard]] auto integral(double c = 0.0) const {
+    constexpr int NewOrder =
+        (Order == Eigen::Dynamic) ? Eigen::Dynamic : Order + 1;
+
+    const int cur_order = order();
+    Eigen::Matrix<
+        double, (NewOrder == Eigen::Dynamic ? Eigen::Dynamic : NewOrder + 1), 1>
+        int_coeffs(cur_order + 2);
+
+    int_coeffs[0] = c;
+    for (int i = 0; i <= cur_order; ++i) {
+      int_coeffs[i + 1] = _c[i] / (i + 1);
+    }
+
+    return Polynomial<NewOrder>(std::move(int_coeffs));
+  }
+
+  [[nodiscard]] double integrate(double a, double b) const {
+    const auto anti = integral(0.0);
+    return anti(b) - anti(a);
+  }
+
   Formatted with_var(std::string_view var) const { return {*this, var}; }
 
   friend std::ostream& operator<<(std::ostream& os, const Formatted& f) {
@@ -328,5 +353,54 @@ class Polynomial {
 };
 
 using LinearPolynomial = Polynomial<1>;
+
+template <int Order = 3>
+class ShiftedPolynomial : public Polynomial<Order> {
+ private:
+  double _x0 = 0.0;
+
+  // Helper to format the shifted variable name: "x", "(x - 2)", or "(x + 2)"
+  [[nodiscard]] std::string shifted_var_str(std::string_view var) const {
+    if (_x0 == 0.0) {
+      return std::string(var);
+    }
+    std::ostringstream oss;
+    oss << '(' << var << (_x0 > 0.0 ? " - " : " + ") << std::abs(_x0) << ')';
+    return oss.str();
+  }
+
+ public:
+  using Polynomial<Order>::Polynomial;
+
+  ShiftedPolynomial(double x0, Polynomial<Order> poly)
+      : Polynomial<Order>(std::move(poly)), _x0(x0) {}
+
+  [[nodiscard]] double x0() const noexcept { return _x0; }
+
+  [[nodiscard]] double operator()(double x) const {
+    return Polynomial<Order>::operator()(x - _x0);
+  }
+
+  // Owned Formatted wrapper so the temporary std::string outlives the expression
+  struct ShiftedFormatted {
+    const ShiftedPolynomial& p;
+    std::string var_expr;
+
+    friend std::ostream& operator<<(std::ostream& os, const ShiftedFormatted& sf) {
+      const auto& base = static_cast<const Polynomial<Order>&>(sf.p);
+      return os << base.with_var(sf.var_expr);
+    }
+  };
+
+  [[nodiscard]] ShiftedFormatted with_var(std::string_view var) const {
+    return {*this, shifted_var_str(var)};
+  }
+
+  friend std::ostream& operator<<(std::ostream& os, const ShiftedPolynomial& p) {
+    return os << p.with_var("x");
+  }
+};
+
+using ShiftedCubic = ShiftedPolynomial<3>;
 
 }  // namespace siz

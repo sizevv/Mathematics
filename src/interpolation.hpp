@@ -367,4 +367,5 @@ inline auto make_piecewise_linear(
       right_extrap);
 }
 
+
 }  // namespace siz
